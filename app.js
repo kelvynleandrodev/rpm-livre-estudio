@@ -650,7 +650,6 @@ async function stopRecording() {
   const merged = mergeFloat32(pcmChunks, totalSamples);
   const targetSr = 44100;
   const resampled = resampleLinear(merged, recSampleRate, targetSr);
-  const wavBlob = encodeMonoWav16(resampled, targetSr);
   const durationSec = resampled.length / targetSr;
 
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
@@ -669,6 +668,8 @@ async function stopRecording() {
     rawAudioMode: els.rawAudioToggle.checked,
     markers: recMarkers,
   };
+
+  const wavBlob = encodeMonoWav16(resampled, targetSr, markersPayload);
 
   if (latestTake?.wavUrl) URL.revokeObjectURL(latestTake.wavUrl);
   latestTake = {
@@ -692,19 +693,20 @@ function showReviewDrawer(samples) {
   els.hubKicker.textContent = 'Gravação Pronta';
   els.hubBig.textContent = formatClock(latestTake.durationSec);
   els.hubSub.textContent = `${(latestTake.sizeBytes / 1e6).toFixed(2)} MB · WAV 16-bit`;
-  els.hubDetail.textContent = 'Clique em Enviar pro Google Drive';
+  els.hubDetail.textContent = 'Baixe o WAV único e envie no Drive ou chat';
   els.rotorProgressRing.style.strokeDashoffset = '0';
   els.caliperLed.setAttribute('fill', '#1FD16C');
 
-  els.reviewMeta.textContent = `${latestTake.name} · ${formatClock(latestTake.durationSec)} · ${(latestTake.sizeBytes / 1e6).toFixed(2)} MB (WAV 44.1 kHz)`;
+  els.reviewMeta.textContent = `${latestTake.name} · ${formatClock(latestTake.durationSec)} · ${(latestTake.sizeBytes / 1e6).toFixed(2)} MB (WAV 44.1 kHz + marcadores embutidos)`;
   els.reviewPlayer.src = latestTake.wavUrl;
+  els.btnUploadDrive.hidden = !(localStorage.getItem(DRIVE_URL_KEY) || '').trim();
   els.reviewCard.hidden = false;
   drawWaveform(els.waveCanvas, samples);
   renderBlocksGrid();
   els.reviewCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
-// ==================== WAV ENCODER & RESAMPLER ====================
+// ==================== WAV ENCODER & RESAMPLER (WITH EMBEDDED RIFF RPMM MARKERS CHUNK) ====================
 function mergeFloat32(chunks, totalLen) {
   const out = new Float32Array(totalLen);
   let off = 0;
@@ -730,12 +732,22 @@ function resampleLinear(input, srcSr, dstSr) {
   return out;
 }
 
-function encodeMonoWav16(samples, sampleRate) {
-  const buf = new ArrayBuffer(44 + samples.length * 2);
+function encodeMonoWav16(samples, sampleRate, markersPayload = null) {
+  const pcmBytes = samples.length * 2;
+  let metaBytes = null;
+  let paddedMetaLen = 0;
+  if (markersPayload) {
+    metaBytes = new TextEncoder().encode(JSON.stringify(markersPayload));
+    paddedMetaLen = metaBytes.length + (metaBytes.length % 2); // RIFF word-alignment
+  }
+  const extraChunkLen = metaBytes ? 8 + paddedMetaLen : 0;
+  const buf = new ArrayBuffer(44 + pcmBytes + extraChunkLen);
   const view = new DataView(buf);
+  const u8 = new Uint8Array(buf);
   const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+
   writeStr(0, 'RIFF');
-  view.setUint32(4, 36 + samples.length * 2, true);
+  view.setUint32(4, 36 + pcmBytes + extraChunkLen, true);
   writeStr(8, 'WAVE');
   writeStr(12, 'fmt ');
   view.setUint32(16, 16, true);
@@ -746,11 +758,21 @@ function encodeMonoWav16(samples, sampleRate) {
   view.setUint16(32, 2, true);
   view.setUint16(34, 16, true);
   writeStr(36, 'data');
-  view.setUint32(40, samples.length * 2, true);
+  view.setUint32(40, pcmBytes, true);
+
   let offset = 44;
   for (let i = 0; i < samples.length; i++, offset += 2) {
     const s = Math.max(-1, Math.min(1, samples[i]));
     view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+
+  if (metaBytes) {
+    writeStr(offset, 'RPMM');
+    view.setUint32(offset + 4, paddedMetaLen, true);
+    u8.set(metaBytes, offset + 8);
+    if (paddedMetaLen > metaBytes.length) {
+      u8[offset + 8 + metaBytes.length] = 0x20; // space pad for valid JSON & RIFF even size
+    }
   }
   return new Blob([buf], { type: 'audio/wav' });
 }
@@ -783,11 +805,12 @@ function drawWaveform(canvas, samples) {
   }
 }
 
-// ==================== GOOGLE DRIVE AUTOMATED UPLOAD ====================
+// ==================== GOOGLE DRIVE AUTOMATED UPLOAD (OPTIONAL) ====================
 function restoreDriveUrl() {
   const saved = localStorage.getItem(DRIVE_URL_KEY) || '';
   els.driveEndpointInput.value = saved;
   els.driveStatusDot.classList.toggle('connected', Boolean(saved));
+  els.btnUploadDrive.hidden = !saved;
 }
 
 async function saveAndTestDriveUrl() {
@@ -795,6 +818,7 @@ async function saveAndTestDriveUrl() {
   if (!url) {
     localStorage.removeItem(DRIVE_URL_KEY);
     els.driveStatusDot.classList.remove('connected');
+    els.btnUploadDrive.hidden = true;
     els.driveTestMsg.textContent = 'URL removida. Os áudios continuarão salvos localmente.';
     return;
   }
@@ -809,6 +833,7 @@ async function saveAndTestDriveUrl() {
     const data = await res.json();
     if (data.ok) {
       els.driveStatusDot.classList.add('connected');
+      els.btnUploadDrive.hidden = false;
       els.driveTestMsg.innerHTML = `Conectado com sucesso à pasta <strong>${data.folderName}</strong> (<code>${data.folderId}</code>)!`;
       showToast('Google Drive conectado automaticamente!');
     } else {
@@ -835,8 +860,7 @@ function blobToBase64(blob) {
 async function uploadTakeToDrive(take, statusTargetEl = els.uploadStatus) {
   const endpoint = (localStorage.getItem(DRIVE_URL_KEY) || '').trim();
   if (!endpoint) {
-    showToast('Configure a URL do Google Drive na aba "Google Drive" primeiro (leva 60s)!', 4500);
-    switchTab('drive');
+    showToast('Sem Apps Script configurado — clique em "Baixar Áudio Pronto (.WAV)" e arraste na pasta do Drive!', 4500);
     return;
   }
 
@@ -878,7 +902,7 @@ async function uploadTakeToDrive(take, statusTargetEl = els.uploadStatus) {
   } catch (err) {
     if (statusTargetEl) {
       statusTargetEl.className = 'upload-status err';
-      statusTargetEl.textContent = `Falha no envio automático: ${err.message}. Você pode clicar em "Baixar WAV + Marcadores" como backup imediato.`;
+      statusTargetEl.textContent = `Falha no envio automático: ${err.message}. Clique em "1. Baixar Áudio Pronto (.WAV)" e arraste na pasta do Drive.`;
     }
   } finally {
     els.btnUploadDrive.disabled = false;
@@ -890,13 +914,7 @@ function downloadTakeBundle(take) {
   a1.href = URL.createObjectURL(take.wavBlob);
   a1.download = take.name;
   a1.click();
-
-  const jsonBlob = new Blob([JSON.stringify(take.markers, null, 2)], { type: 'application/json' });
-  const a2 = document.createElement('a');
-  a2.href = URL.createObjectURL(jsonBlob);
-  a2.download = take.name.replace(/\.wav$/i, '') + '_markers.json';
-  setTimeout(() => a2.click(), 350);
-  showToast('WAV + marcadores JSON baixados!');
+  showToast('Áudio WAV (com marcadores embutidos) baixado! Agora arraste no chat ou na pasta do Drive.');
 }
 
 // ==================== INDEXEDDB LOCAL STORAGE ====================

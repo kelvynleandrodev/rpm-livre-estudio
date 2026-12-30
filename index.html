@@ -38,7 +38,7 @@
       </button>
       <button class="nav-item" data-tab="drive" id="tabDriveBtn" type="button">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 17l4 4 8-14z"/><path d="m12 3 8 14h-8"/><path d="M4 17h16"/></svg>
-        <span>Google Drive</span>
+        <span>Drive (Opcional)</span>
         <span class="status-dot" id="driveStatusDot" title="Status da conexão Google Drive"></span>
       </button>
     </nav>
@@ -58,7 +58,7 @@
           <div class="hero-header">
             <h1 class="hero-title">Estúdio de<br />Narração</h1>
             <p class="hero-sub">
-              Capte seu microfone USB em WAV sem compressão, acompanhe o roteiro bloco a bloco e envie direto para o Google Drive.
+              Zero configuração: ative seu microfone USB, leia o roteiro bloco a bloco e baixe 1 único arquivo WAV com todos os marcadores já embutidos.
             </p>
           </div>
 
@@ -159,11 +159,19 @@
             <audio id="reviewPlayer" controls class="audio-player"></audio>
 
             <div class="review-actions">
-              <button id="btnUploadDrive" class="btn-primary" type="button">
-                <span>Enviar Automático pro Google Drive</span>
+              <button id="btnDownloadWav" class="btn-primary" type="button">
+                <span>1. Baixar Áudio Pronto (.WAV)</span>
               </button>
-              <button id="btnDownloadWav" class="btn-secondary" type="button">Baixar WAV + Marcadores</button>
+              <a id="btnOpenDriveFolder" class="btn-secondary" href="https://drive.google.com/drive/folders/12GUI1vIl0WHWoVNlROVeTTcHz__CL8nX" target="_blank" rel="noopener" style="text-decoration:none;">
+                <span>2. Abrir Pasta do Drive</span>
+              </a>
+              <button id="btnUploadDrive" class="btn-ghost" type="button" hidden>
+                <span>Enviar 1-Clique (Apps Script)</span>
+              </button>
             </div>
+            <p class="field-help" id="reviewZeroConfigTip">
+              Sem configuração necessária: clique em <strong>1. Baixar Áudio Pronto (.WAV)</strong> (os marcadores dos blocos já vão embutidos dentro do próprio áudio!) e arraste o arquivo aqui no chat ou na pasta do Drive.
+            </p>
 
             <div class="upload-status" id="uploadStatus" hidden></div>
           </div>
