@@ -1,160 +1,180 @@
 /* ============================================================================
- * Kelvyn Leandro / @RPM_LIVRE — Estúdio de Narração Automatizado
- * Captação USB/Headset em WAV 16-bit 44.1 kHz + Teleprompter + Upload Google Drive
+ * Kelvyn Leandro / @RPM_LIVRE — Estúdio de Narração Fluido (v2)
+ * Teleprompter contínuo com rolagem automática + Telemetria Vocal + WAV 44.1 kHz
  * ============================================================================ */
 
-const TARGET_FOLDER_ID = '12GUI1vIl0WHWoVNlROVeTTcHz__CL8nX';
-const DRIVE_URL_KEY = 'rpm_livre_drive_apps_script_url';
-const CUSTOM_SCRIPT_KEY = 'rpm_livre_custom_script_v1';
+const CUSTOM_SCRIPT_KEY = 'rpm_livre_fluid_script_v2';
 const DB_NAME = 'rpm_livre_estudio_db';
 const DB_STORE = 'takes';
 
-const GAS_CODE_TEMPLATE = `const TARGET_FOLDER_ID = '${TARGET_FOLDER_ID}';
-
-function doGet() {
-  const folder = DriveApp.getFolderById(TARGET_FOLDER_ID);
-  return jsonOut({ ok: true, service: 'RPM Livre Audio Uploader', folderName: folder.getName(), folderId: TARGET_FOLDER_ID });
-}
-
-function doPost(e) {
-  try {
-    const body = JSON.parse(e.postData.contents);
-    const folder = DriveApp.getFolderById(TARGET_FOLDER_ID);
-    if (body.action === 'ping') {
-      return jsonOut({ ok: true, folderName: folder.getName(), folderId: TARGET_FOLDER_ID });
-    }
-    const wavName = (body.wavName || ('narracao_rpm_livre_' + Date.now() + '.wav')).replace(/[^a-zA-Z0-9._-]/g, '_');
-    const wavBytes = Utilities.base64Decode(body.wavBase64);
-    const wavFile = folder.createFile(Utilities.newBlob(wavBytes, 'audio/wav', wavName));
-
-    let markersFileId = null, markersUrl = null;
-    if (body.markers) {
-      const jsonName = wavName.replace(/\\.wav$/i, '') + '_markers.json';
-      const jf = folder.createFile(Utilities.newBlob(JSON.stringify(body.markers, null, 2), 'application/json', jsonName));
-      markersFileId = jf.getId();
-      markersUrl = jf.getUrl();
-    }
-    return jsonOut({ ok: true, fileId: wavFile.getId(), fileName: wavFile.getName(), url: wavFile.getUrl(), sizeBytes: wavBytes.length, markersFileId, markersUrl });
-  } catch (err) {
-    return jsonOut({ ok: false, error: String(err) });
-  }
-}
-
-function jsonOut(obj) {
-  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
-}`;
-
-const DEFAULT_ENDURANCE_SCRIPT = [
-  { id: 's01', code: '01', chapter: 'Cap. 1 · Abertura 16:9', cue: 'Cena: Hipercarros na chuva de madrugada em Le Mans · Tom envolvente', text: 'Correr 24 horas seguidas — de dia, de madrugada e debaixo de chuva — dividindo a pista com carros bem mais lentos.' },
-  { id: 's02', code: '02', chapter: 'Cap. 1 · Abertura 16:9', cue: 'Cena: Hipercarros na chuva · Tom firme criando tensão', text: 'Durante décadas, o automobilismo de resistência foi um dos terrenos mais perigosos do esporte a motor.' },
-  { id: 's03', code: '03', chapter: 'Cap. 1 · Abertura 16:9', cue: 'Cena: Hipercarros na chuva · Tom de promessa/gancho', text: 'Veja agora como cada susto histórico transformou esses carros em verdadeiras fortalezas sobre rodas.' },
-
-  { id: 's04', code: '04', chapter: 'Cap. 2 · 1955 Marco Zero', cue: 'Cena: Boxes antigos de 1955 sem muro · Tom sério e respeitoso', text: 'Tudo mudou em 11 de junho de 1955, na maior tragédia das 24 Horas de Le Mans.' },
-  { id: 's05', code: '05', chapter: 'Cap. 2 · 1955 Marco Zero', cue: 'Cena: Destaque nos boxes de 1955 · Tom grave', text: 'Naquele dia, um acidente gravíssimo junto aos boxes vitimou o piloto francês e mais de 80 espectadores.' },
-  { id: 's06', code: '06', chapter: 'Cap. 2 · Reforma das Pistas', cue: 'Cena: Barreira TecPro + pneus modernos · Tom de virada técnica', text: 'A partir dali, os boxes foram recuados e reconstruídos, a reta ficou mais larga, nasceu o limite de 14 horas por piloto e começou a era dos muros e barreiras modernas.' },
-
-  { id: 's07', code: '07', chapter: 'Cap. 3 · 1969 Jacky Ickx', cue: 'Cena: Largada correndo em Le Mans · Tom narrativo curioso', text: 'Na tradicional largada correndo de Le Mans, os pilotos atravessavam a pista a pé e já aceleravam sem nem afivelar o cinto.' },
-  { id: 's08', code: '08', chapter: 'Cap. 3 · 1969 Jacky Ickx', cue: 'Cena: Destaque em Jacky Ickx caminhando tranquilo · Tom admirado', pronounce: 'Pronúncia: Jacky Ickx → "Jéqui Íx"', text: 'Em 1969, o piloto belga Jacky Ickx caminhou tranquilamente em protesto, colocou o cinto com calma, largou em último e ainda venceu a corrida.' },
-  { id: 's09', code: '09', chapter: 'Cap. 3 · Fim em 1970', cue: 'Cena: Close no cinto de 6 pontos no cockpit · Tom grave/decisivo', text: 'Naquela mesma primeira volta, um competidor morreu por estar sem o cinto preso — e no ano seguinte, a largada correndo foi proibida para sempre.' },
-
-  { id: 's10', code: '10', chapter: 'Cap. 4 · 405 km/h (16:9 + Short)', cue: 'Cena: WM-Peugeot na reta de Mulsanne · Tom impressionado', pronounce: 'Pronúncia: Mulsanne → "Mulsâne"', text: 'Nos anos 80, a famosa reta de Mulsanne tinha quase 6 quilômetros seguidos sem nenhuma curva.' },
-  { id: 's11', code: '11', chapter: 'Cap. 4 · 405 km/h (16:9 + Short)', cue: 'Cena: Velocímetro subindo até 405 km/h · Ênfase nos 405 km/h', pronounce: 'Pronúncia: Peugeot → "Pejô"', text: 'Em 88, um protótipo com motor Peugeot cravou o recorde oficial de 405 quilômetros por hora, fechando as tomadas de ar com fita.' },
-  { id: 's12', code: '12', chapter: 'Cap. 4 · Chicanes 1990 (16:9 + Short)', cue: 'Cena: Vista aérea das 2 chicanes na Mulsanne · Tom conclusivo', text: 'Como passar dos 400 virou risco extremo, em 90 a pista ganhou duas chicanes obrigatórias que seguem lá até hoje.' },
-
-  { id: 's13', code: '13', chapter: 'Cap. 5 · 1999 Carros Voando (16:9 + Short)', cue: 'Cena: Mercedes CLR decolando no ar · Tom dramático', text: 'Em 1999, o ar preso embaixo do assoalho fez os protótipos da Mercedes decolarem três vezes em Le Mans.' },
-  { id: 's14', code: '14', chapter: 'Cap. 5 · 1999 Carros Voando (16:9 + Short)', cue: 'Cena: Destaque no ar sob o assoalho · Alívio na frase final', text: 'Um deles voou ao vivo por cima das árvores a quase 300 quilômetros por hora — mas o piloto sobreviveu graças à célula de fibra de carbono.' },
-  { id: 's15', code: '15', chapter: 'Cap. 5 · Engenharia Anti-Voo (16:9 + Short)', cue: 'Cena: Túnel de vento (barbatana + aberturas para-lama) · Tom técnico claro', text: 'A resposta da engenharia está em todo protótipo atual: a barbatana dorsal e as aberturas nos para-lamas, que drenam a pressão das caixas de roda e impedem o carro de levantar voo.' },
-
-  { id: 's16', code: '16', chapter: 'Cap. 6 · 2011 Cabine Fechada', cue: 'Cena: Foto real Audi R18 TDI · Tom impressionado', text: 'Em 2011, um protótipo fechado da Audi se desintegrou contra a barreira de pneus em Le Mans, mas o piloto saiu andando ileso de dentro da cabine de carbono.' },
-  { id: 's17', code: '17', chapter: 'Cap. 6 · Teto Obrigatório', cue: 'Cena: Foto real cockpit Audi R18 (2014 LMP1 / 2017 LMP2)', text: 'Pouco depois, o teto fechado virou regra obrigatória em todas as classes de protótipos, encerrando de vez a era dos carros abertos.' },
-  { id: 's18', code: '18', chapter: 'Cap. 6 · Slow Zones 80 km/h', cue: 'Cena: Foto real Safety Car em Le Mans · Tom informativo', text: 'Junto com isso, nasceram as zonas lentas de 80 por hora, que reduzem a velocidade só no trecho do acidente para proteger os fiscais na pista.' },
-
-  { id: 's19', code: '19', chapter: 'Cap. 7 · Era Hipercarros', cue: 'Cena: Foto real Ferrari 499P · Tom moderno', pronounce: 'Pronúncia: Kevlar → "Quévlar"', text: 'Hoje, os hipercarros usam célula de carbono e Kevlar nível Fórmula 1, escotilha de resgate no teto, cabos de aço nas rodas e luzes que indicam se o sistema elétrico está seguro.' },
-  { id: 's20', code: '20', chapter: 'Cap. 7 · Interlagos SP', cue: 'Cena: Hipercarros em Interlagos + LED verde · Tom empolgado', text: 'Uma engenharia de ponta que hoje a gente acompanha acelerando de perto até aqui no Brasil, em Interlagos.' },
-
-  { id: 's21', code: '21', chapter: 'Cap. 8 · Debate 1 / 2 / 3', cue: 'Cena: Cards de votação 1, 2 e 3 · Tom convidativo', text: 'E para você, qual mudança mais salvou vidas: número 1, a cabine fechada; número 2, a aerodinâmica anti-voo; ou número 3, as chicanes e zonas lentas? Comenta aí!' },
-  { id: 's22', code: '22', chapter: 'Cap. 8 · Portal & End-Screen', cue: 'Cena: Portal kelvynleandro.com.br + botão @RPM_LIVRE · Tom amigável', text: 'E para acompanhar eventos em São Paulo, corridas de resistência e miniaturas, acessa kelvynleandro.com.br e se inscreve aqui no RPM Livre!' },
-
-  { id: 'sh01', code: 'SH1', isShort: true, chapter: 'EXTRA SHORT 9:16 · Abertura', cue: 'Gancho viral do Short (os blocos 10–15 serão reaproveitados!)', text: 'Você sabe por que os carros de Le Mans literalmente levantavam voo — e por que isso nunca mais aconteceu?' },
-  { id: 'sh02', code: 'SH2', isShort: true, chapter: 'EXTRA SHORT 9:16 · Encerramento', cue: 'CTA final do Short puxando para o vídeo 16:9 e seu portal', text: 'O vídeo completo da evolução da segurança nas corridas de resistência já está no canal RPM Livre — e confere eventos e miniaturas em kelvynleandro.com.br!' },
+const DEFAULT_ENDURANCE_CHAPTERS = [
+  {
+    id: 'cap01',
+    num: '01',
+    title: 'Abertura · 24 Horas no Limite',
+    cue: 'Hipercarros na chuva de madrugada em Le Mans · Tom envolvente',
+    paragraphs: [
+      'Correr 24 horas seguidas — de dia, de madrugada e debaixo de chuva — dividindo a pista com carros bem mais lentos.',
+      'Durante décadas, o automobilismo de resistência foi um dos terrenos mais perigosos do esporte a motor. Veja agora como cada susto histórico transformou esses carros em verdadeiras fortalezas sobre rodas.',
+    ],
+  },
+  {
+    id: 'cap02',
+    num: '02',
+    title: '1955 · O Marco Zero e a Reforma das Pistas',
+    cue: 'Boxes antigos sem muro → Barreira TecPro moderna · Tom sério e firme',
+    paragraphs: [
+      'Tudo mudou em 11 de junho de 1955, na maior tragédia das 24 Horas de Le Mans. Naquele dia, um acidente gravíssimo junto aos boxes vitimou o piloto francês e mais de 80 espectadores.',
+      'A partir dali, os boxes foram recuados e reconstruídos, a reta ficou mais larga, nasceu o limite de 14 horas por piloto e começou a era dos muros e barreiras modernas.',
+    ],
+  },
+  {
+    id: 'cap03',
+    num: '03',
+    title: '1969 · O Protesto de Jacky Ickx',
+    cue: 'Largada correndo → Jacky Ickx caminhando → Cinto de 6 pontos',
+    paragraphs: [
+      'Na tradicional largada correndo de Le Mans, os pilotos atravessavam a pista a pé e já aceleravam sem nem afivelar o cinto.',
+      'Em 1969, o piloto belga Jacky Ickx [Jéqui Íx] caminhou tranquilamente em protesto, colocou o cinto com calma, largou em último e ainda venceu a corrida.',
+      'Naquela mesma primeira volta, um competidor morreu por estar sem o cinto preso — e no ano seguinte, a largada correndo foi proibida para sempre.',
+    ],
+  },
+  {
+    id: 'cap04',
+    num: '04',
+    title: '1988–1990 · 405 km/h na Mulsanne e as Chicanes',
+    cue: 'Velocímetro subindo até 405 km/h → 2 chicanes (também entra no Short!)',
+    paragraphs: [
+      'Nos anos 80, a famosa reta de Mulsanne [Mulsâne] tinha quase 6 quilômetros seguidos sem nenhuma curva.',
+      'Em 88, um protótipo com motor Peugeot [Pejô] cravou o recorde oficial de 405 quilômetros por hora, fechando as tomadas de ar com fita.',
+      'Como passar dos 400 virou risco extremo, em 90 a pista ganhou duas chicanes obrigatórias que seguem lá até hoje.',
+    ],
+  },
+  {
+    id: 'cap05',
+    num: '05',
+    title: '1999–2012 · Os Carros que Voavam e a Engenharia Anti-Voo',
+    cue: 'Mercedes CLR no ar → Túnel de vento (também entra no Short!)',
+    paragraphs: [
+      'Em 1999, o ar preso embaixo do assoalho fez os protótipos da Mercedes decolarem três vezes em Le Mans. Um deles voou ao vivo por cima das árvores a quase 300 quilômetros por hora — mas o piloto sobreviveu graças à célula de fibra de carbono.',
+      'A resposta da engenharia está em todo protótipo atual: a barbatana dorsal e as aberturas nos para-lamas, que drenam a pressão das caixas de roda e impedem o carro de levantar voo.',
+    ],
+  },
+  {
+    id: 'cap06',
+    num: '06',
+    title: '2011–2017 · Cabine Fechada e Slow Zones',
+    cue: 'Fotos reais Audi R18 TDI, cockpit de carbono e Safety Car em Le Mans',
+    paragraphs: [
+      'Em 2011, um protótipo fechado da Audi se desintegrou contra a barreira de pneus em Le Mans, mas o piloto saiu andando ileso de dentro da cabine de carbono.',
+      'Pouco depois, o teto fechado virou regra obrigatória em todas as classes de protótipos, encerrando de vez a era dos carros abertos.',
+      'Junto com isso, nasceram as zonas lentas de 80 por hora, que reduzem a velocidade só no trecho do acidente para proteger os fiscais na pista.',
+    ],
+  },
+  {
+    id: 'cap07',
+    num: '07',
+    title: 'Era Hipercarros · Tecnologia de F1 em Interlagos',
+    cue: 'Foto real Ferrari 499P → Hipercarros acelerando em Interlagos',
+    paragraphs: [
+      'Hoje, os hipercarros usam célula de carbono e Kevlar [Quévlar] nível Fórmula 1, escotilha de resgate no teto, cabos de aço nas rodas e luzes que indicam se o sistema elétrico está seguro.',
+      'Uma engenharia de ponta que hoje a gente acompanha acelerando de perto até aqui no Brasil, em Interlagos.',
+    ],
+  },
+  {
+    id: 'cap08',
+    num: '08',
+    title: 'Debate & Tela Final (kelvynleandro.com.br)',
+    cue: 'Cards 1, 2 e 3 → Portal kelvynleandro.com.br e @RPM_LIVRE',
+    paragraphs: [
+      'E para você, qual mudança mais salvou vidas: número 1, a cabine fechada; número 2, a aerodinâmica anti-voo; ou número 3, as chicanes e zonas lentas? Comenta aí!',
+      'E para acompanhar eventos em São Paulo, corridas de resistência e miniaturas, acessa kelvynleandro.com.br e se inscreve aqui no RPM Livre!',
+    ],
+  },
+  {
+    id: 'short_extra',
+    num: 'SH',
+    isShort: true,
+    title: 'Extra do Short 9:16 (só 2 frases — dê 2s de pausa antes)',
+    cue: 'Eu reutilizo os Capítulos 04 e 05 automaticamente no Short!',
+    paragraphs: [
+      'Você sabe por que os carros de Le Mans literalmente levantavam voo — e por que isso nunca mais aconteceu?',
+      'O vídeo completo da evolução da segurança nas corridas de resistência já está no canal RPM Livre — e confere eventos e miniaturas em kelvynleandro.com.br!',
+    ],
+  },
 ];
 
-// ==================== APPLICATION STATE ====================
-let scriptBlocks = loadSavedScript();
-let currentIdx = 0;
-let completedSet = new Set();
+// ==================== STATE ====================
+let chapters = loadSavedChapters();
+let fontSizePx = 28;
+let scrollSpeed = 36; // px per second
+let scrollPaused = false;
+let isPreviewScrolling = false;
+let previewScrollRaf = null;
+let lastScrollTs = 0;
 
 let mediaStream = null;
 let audioCtx = null;
 let analyser = null;
 let sourceNode = null;
 let processorNode = null;
-let monitorLoopId = null;
+let rafId = null;
 
 let isTestingMic = false;
 let isRecording = false;
 let isRoomTone = false;
 let roomToneTimer = null;
-let recStartWallMs = 0;
 let recSampleRate = 48000;
 let pcmChunks = [];
 let totalSamples = 0;
-let recMarkers = [];
-let activeMarker = null;
+let chapterTimestamps = [];
+let latestTake = null;
 
-let latestTake = null; // { id, name, wavBlob, wavUrl, durationSec, sizeBytes, markers, createdAt, uploadedUrl }
-let rotorAngle = 0;
-
-// ==================== DOM REFS ====================
 const $ = (id) => document.getElementById(id);
 const els = {
   ambientGlow: $('ambientGlow'),
-  rotorStage: $('rotorStage'),
-  rotorSpinGroup: $('rotorSpinGroup'),
-  rotorSlots: $('rotorSlots'),
-  rotorProgressRing: $('rotorProgressRing'),
-  caliperLed: $('caliperLed'),
-  hubKicker: $('hubKicker'),
-  hubBig: $('hubBig'),
-  hubSub: $('hubSub'),
-  hubDetail: $('hubDetail'),
-
   micSelect: $('micSelect'),
   btnDetectMic: $('btnDetectMic'),
+  btnTestMic: $('btnTestMic'),
+  btnStartRec: $('btnStartRec'),
+  btnStopRec: $('btnStopRec'),
+  btnFocusMode: $('btnFocusMode'),
+
+  prompterShell: $('prompterShell'),
+  prompterViewport: $('prompterViewport'),
+  prompterFlow: $('prompterFlow'),
+  autoScrollToggle: $('autoScrollToggle'),
+  scrollSpeedRange: $('scrollSpeedRange'),
+  scrollSpeedVal: $('scrollSpeedVal'),
+  btnPreviewScroll: $('btnPreviewScroll'),
+  btnPauseScroll: $('btnPauseScroll'),
+  btnFontDown: $('btnFontDown'),
+  btnFontUp: $('btnFontUp'),
+  fontSizeVal: $('fontSizeVal'),
+  btnScrollTop: $('btnScrollTop'),
+  scrollPctLabel: $('scrollPctLabel'),
+
+  statusBanner: $('statusBanner'),
+  bannerText: $('bannerText'),
+  bannerTimer: $('bannerTimer'),
+
+  liveStatePill: $('liveStatePill'),
+  clockReadout: $('clockReadout'),
+  shiftLights: $('shiftLights'),
+  vuDbLive: $('vuDbLive'),
+  scopeCanvas: $('scopeCanvas'),
+  envDiagLabel: $('envDiagLabel'),
+  sampleRateTag: $('sampleRateTag'),
   rawAudioToggle: $('rawAudioToggle'),
   roomToneToggle: $('roomToneToggle'),
-  vuFill: $('vuFill'),
-  vuDb: $('vuDb'),
-
-  idleControls: $('idleControls'),
-  liveControls: $('liveControls'),
-  btnStartRec: $('btnStartRec'),
-  btnTestMic: $('btnTestMic'),
-  btnNextBlock: $('btnNextBlock'),
-  btnRedoBlock: $('btnRedoBlock'),
-  btnStopRec: $('btnStopRec'),
-
-  prompterCard: $('prompterCard'),
-  blockCode: $('blockCode'),
-  chapterTag: $('chapterTag'),
-  cueLine: $('cueLine'),
-  prompterText: $('prompterText'),
-  pronounceHint: $('pronounceHint'),
-  scriptProgressFill: $('scriptProgressFill'),
-  scriptProgressLabel: $('scriptProgressLabel'),
-  btnPrevPreview: $('btnPrevPreview'),
-  btnNextPreview: $('btnNextPreview'),
-  blocksGrid: $('blocksGrid'),
-  recordedBlocksStat: $('recordedBlocksStat'),
+  chapterList: $('chapterList'),
 
   reviewCard: $('reviewCard'),
   reviewMeta: $('reviewMeta'),
   waveCanvas: $('waveCanvas'),
   reviewPlayer: $('reviewPlayer'),
-  btnUploadDrive: $('btnUploadDrive'),
   btnDownloadWav: $('btnDownloadWav'),
   btnDiscardTake: $('btnDiscardTake'),
-  uploadStatus: $('uploadStatus'),
 
   scriptProjectName: $('scriptProjectName'),
   rawScriptArea: $('rawScriptArea'),
@@ -163,70 +183,46 @@ const els = {
 
   takesList: $('takesList'),
   takesCountBadge: $('takesCountBadge'),
-
-  driveEndpointInput: $('driveEndpointInput'),
-  btnSaveDriveUrl: $('btnSaveDriveUrl'),
-  driveStatusDot: $('driveStatusDot'),
-  driveTestMsg: $('driveTestMsg'),
-  gasCodeBlock: $('gasCodeBlock'),
-  btnCopyGasCode: $('btnCopyGasCode'),
-
   toast: $('toast'),
 };
 
+let ledEls = [];
+
 // ==================== INIT ====================
 function init() {
-  buildRotorSlots();
-  els.gasCodeBlock.textContent = GAS_CODE_TEMPLATE;
-  syncScriptEditorFromBlocks();
-  renderPrompter();
-  renderBlocksGrid();
+  buildShiftLights();
+  drawIdleScope();
+  renderTeleprompter();
+  syncEditorFromChapters();
   setupTabs();
   setupEvents();
-  restoreDriveUrl();
   refreshTakesList();
   trySilentDeviceList();
+  updateActiveParagraphHighlight();
 }
 
-function buildRotorSlots() {
-  const ns = 'http://www.w3.org/2000/svg';
-  const g = els.rotorSlots;
-  g.innerHTML = '';
-  // Concentric drilled/slotted brake disc holes matching kelvynleandro.com.br
-  const rings = [
-    { r: 242, count: 22, len: 18, w: 6.5, offset: 0 },
-    { r: 215, count: 18, len: 16, w: 6.0, offset: 10 },
-    { r: 188, count: 16, len: 14, w: 5.5, offset: 4 },
-  ];
-  rings.forEach((ring) => {
-    for (let i = 0; i < ring.count; i++) {
-      const deg = (i * 360) / ring.count + ring.offset;
-      const rad = (deg * Math.PI) / 180;
-      const cx = 300 + Math.cos(rad) * ring.r;
-      const cy = 300 + Math.sin(rad) * ring.r;
-      const rect = document.createElementNS(ns, 'rect');
-      rect.setAttribute('x', (cx - ring.len / 2).toFixed(1));
-      rect.setAttribute('y', (cy - ring.w / 2).toFixed(1));
-      rect.setAttribute('width', ring.len);
-      rect.setAttribute('height', ring.w);
-      rect.setAttribute('rx', (ring.w / 2).toFixed(1));
-      rect.setAttribute('fill', '#190602');
-      rect.setAttribute('fill-opacity', '0.86');
-      rect.setAttribute('transform', `rotate(${(deg + 74).toFixed(1)} ${cx.toFixed(1)} ${cy.toFixed(1)})`);
-      g.appendChild(rect);
-    }
-  });
+function buildShiftLights() {
+  els.shiftLights.innerHTML = '';
+  ledEls = [];
+  for (let i = 0; i < 16; i++) {
+    const d = document.createElement('div');
+    d.className = 'led-seg';
+    els.shiftLights.appendChild(d);
+    ledEls.push(d);
+  }
 }
 
-function loadSavedScript() {
-  try {
-    const raw = localStorage.getItem(CUSTOM_SCRIPT_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-    }
-  } catch (_) {}
-  return DEFAULT_ENDURANCE_SCRIPT.map((b) => ({ ...b }));
+function drawIdleScope() {
+  const ctx = els.scopeCanvas.getContext('2d');
+  const w = els.scopeCanvas.width;
+  const h = els.scopeCanvas.height;
+  ctx.clearRect(0, 0, w, h);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, h / 2);
+  ctx.lineTo(w, h / 2);
+  ctx.stroke();
 }
 
 function showToast(msg, duration = 3200) {
@@ -236,80 +232,117 @@ function showToast(msg, duration = 3200) {
   showToast._t = setTimeout(() => { els.toast.hidden = true; }, duration);
 }
 
-// ==================== TABS ====================
-function setupTabs() {
-  document.querySelectorAll('.nav-item[data-tab]').forEach((btn) => {
-    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
-  });
+// ==================== CONTINUOUS TELEPROMPTER RENDERING ====================
+function formatPronunciation(text) {
+  // Turn [Pronúncia] hints into subtle unobtrusive tags inline
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\[([^\]]+)\]/g, '<span class="pron">$1</span>');
 }
 
-function switchTab(tabName) {
-  document.querySelectorAll('.nav-item[data-tab]').forEach((b) => {
-    b.classList.toggle('active', b.dataset.tab === tabName);
-  });
-  document.querySelectorAll('.tab-panel').forEach((p) => {
-    p.classList.toggle('active', p.id === `panel-${tabName}`);
-  });
-  if (tabName === 'takes') refreshTakesList();
-}
+function renderTeleprompter() {
+  els.prompterFlow.innerHTML = '';
+  els.chapterList.innerHTML = '';
+  els.prompterViewport.style.setProperty('--prompter-font-size', `${fontSizePx}px`);
 
-// ==================== TELEPROMPTER RENDERING ====================
-function renderPrompter() {
-  const b = scriptBlocks[currentIdx] || scriptBlocks[0];
-  if (!b) return;
-  els.blockCode.textContent = `BLOCO ${b.code} · ${currentIdx + 1}/${scriptBlocks.length}`;
-  els.chapterTag.textContent = b.chapter || 'Roteiro';
-  els.cueLine.textContent = b.cue || 'Leia de forma natural e clara';
-  els.prompterText.textContent = b.text;
+  chapters.forEach((chap, cIdx) => {
+    const sec = document.createElement('article');
+    sec.className = 'chapter-block' + (chap.isShort ? ' is-short-part' : '');
+    sec.dataset.chapterId = chap.id;
 
-  if (b.pronounce) {
-    els.pronounceHint.textContent = b.pronounce;
-    els.pronounceHint.hidden = false;
-  } else {
-    els.pronounceHint.hidden = true;
-  }
+    const head = document.createElement('div');
+    head.className = 'chapter-label-row';
+    head.innerHTML = `
+      <span class="chapter-pill">${chap.isShort ? 'EXTRA SHORT 9:16' : `CAP. ${chap.num}`} · ${chap.title}</span>
+      ${chap.cue ? `<span class="chapter-cue">${chap.cue}</span>` : ''}
+    `;
+    sec.appendChild(head);
 
-  const pct = ((currentIdx + 1) / scriptBlocks.length) * 100;
-  els.scriptProgressFill.style.width = `${pct.toFixed(1)}%`;
-  els.scriptProgressLabel.textContent = `${currentIdx + 1} de ${scriptBlocks.length} blocos`;
+    chap.paragraphs.forEach((txt, pIdx) => {
+      const p = document.createElement('p');
+      p.className = 'script-para';
+      p.dataset.chapterIdx = String(cIdx);
+      p.dataset.paraIdx = String(pIdx);
+      p.innerHTML = formatPronunciation(txt);
+      // Clicking any paragraph smoothly positions it at the eye-level guide
+      p.addEventListener('click', () => {
+        const vp = els.prompterViewport;
+        const targetTop = p.offsetTop - vp.clientHeight * 0.25;
+        vp.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+      });
+      sec.appendChild(p);
+    });
 
-  if (isRecording && !isRoomTone) {
-    els.hubDetail.textContent = `Bloco ${b.code} (${currentIdx + 1}/${scriptBlocks.length})`;
-  }
-  renderBlocksGrid();
-}
+    els.prompterFlow.appendChild(sec);
 
-function renderBlocksGrid() {
-  els.blocksGrid.innerHTML = '';
-  scriptBlocks.forEach((b, idx) => {
+    // Chapter sidebar quick jump button
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'block-chip';
-    if (b.isShort) btn.classList.add('short-chip');
-    if (idx === currentIdx) btn.classList.add('current');
-    else if (completedSet.has(idx)) btn.classList.add('done');
-    btn.textContent = b.code;
-    btn.title = `${b.chapter}: ${b.text.slice(0, 60)}...`;
+    btn.className = 'chapter-jump-btn' + (chap.isShort ? ' is-short' : '');
+    btn.dataset.chapterId = chap.id;
+    btn.innerHTML = `<span>${chap.title}</span><span class="chap-num">${chap.num}</span>`;
     btn.addEventListener('click', () => {
-      if (isRecording && !isRoomTone) {
-        jumpToBlockWhileRecording(idx);
-      } else {
-        currentIdx = idx;
-        renderPrompter();
+      const target = els.prompterFlow.querySelector(`[data-chapter-id="${chap.id}"]`);
+      if (target) {
+        els.prompterViewport.scrollTo({ top: Math.max(0, target.offsetTop - 24), behavior: 'smooth' });
       }
     });
-    els.blocksGrid.appendChild(btn);
+    els.chapterList.appendChild(btn);
   });
-  els.recordedBlocksStat.textContent = `${completedSet.size} / ${scriptBlocks.length} gravados`;
+
+  updateActiveParagraphHighlight();
 }
 
-// ==================== HARDWARE MICROPHONE DETECTION ====================
+function updateActiveParagraphHighlight() {
+  const vp = els.prompterViewport;
+  const guideY = vp.scrollTop + vp.clientHeight * 0.28;
+  const paras = els.prompterFlow.querySelectorAll('.script-para');
+  let activeChapIdx = 0;
+
+  paras.forEach((p) => {
+    const top = p.offsetTop;
+    const bot = top + p.offsetHeight;
+    if (bot < guideY - 12) {
+      p.classList.add('is-past');
+      p.classList.remove('in-focus');
+    } else if (top <= guideY + 60 && bot >= guideY - 12) {
+      p.classList.add('in-focus');
+      p.classList.remove('is-past');
+      activeChapIdx = Number(p.dataset.chapterIdx || 0);
+    } else {
+      p.classList.remove('in-focus', 'is-past');
+    }
+  });
+
+  const chapButtons = els.chapterList.querySelectorAll('.chapter-jump-btn');
+  chapButtons.forEach((b, i) => b.classList.toggle('active', i === activeChapIdx));
+
+  const maxScroll = Math.max(1, vp.scrollHeight - vp.clientHeight);
+  const pct = Math.min(100, Math.max(0, Math.round((vp.scrollTop / maxScroll) * 100)));
+  els.scrollPctLabel.textContent = `${pct}%`;
+
+  // Record passive chapter entry timestamps while recording for helpful alignment hints
+  if (isRecording && !isRoomTone) {
+    const chap = chapters[activeChapIdx];
+    if (chap && (!chapterTimestamps.length || chapterTimestamps[chapterTimestamps.length - 1].id !== chap.id)) {
+      chapterTimestamps.push({
+        id: chap.id,
+        title: chap.title,
+        approxSec: Number((totalSamples / Math.max(1, recSampleRate)).toFixed(2)),
+      });
+    }
+  }
+}
+
+// ==================== HARDWARE MICROPHONE ====================
 async function trySilentDeviceList() {
-  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+  if (!navigator.mediaDevices?.enumerateDevices) return;
   try {
     const devs = await navigator.mediaDevices.enumerateDevices();
     const inputs = devs.filter((d) => d.kind === 'audioinput' && d.label);
-    if (inputs.length > 0) populateMicSelect(inputs);
+    if (inputs.length) populateMicSelect(inputs);
   } catch (_) {}
 }
 
@@ -325,21 +358,20 @@ function populateMicSelect(inputs) {
   if (prev && [...els.micSelect.options].some((o) => o.value === prev)) {
     els.micSelect.value = prev;
   } else {
-    // Auto-prefer external USB / Headset / Gamer microphone over built-in laptop array
     const usbOpt = [...els.micSelect.options].find((o) => /usb|hyperx|fifine|redragon|headset|blue|yeti|shure|rode|razer|logitech|condenser|gamer/i.test(o.textContent));
     if (usbOpt) els.micSelect.value = usbOpt.value;
   }
 }
 
 async function detectMicrophones(openStream = false) {
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+  if (!navigator.mediaDevices?.getUserMedia) {
     showToast('Navegador sem suporte a microfone ou página fora de HTTPS.', 5000);
     return false;
   }
   try {
     const raw = els.rawAudioToggle.checked;
     const selectedId = els.micSelect.value;
-    const constraints = {
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         deviceId: selectedId ? { exact: selectedId } : undefined,
         channelCount: 1,
@@ -348,8 +380,7 @@ async function detectMicrophones(openStream = false) {
         noiseSuppression: !raw,
         autoGainControl: !raw,
       },
-    };
-    const stream = await navigator.mediaDevices.getUserMedia(constraints);
+    });
     const devs = await navigator.mediaDevices.enumerateDevices();
     const inputs = devs.filter((d) => d.kind === 'audioinput');
     populateMicSelect(inputs);
@@ -357,43 +388,30 @@ async function detectMicrophones(openStream = false) {
       closeAudioGraph();
       mediaStream = stream;
       return true;
-    } else {
-      stream.getTracks().forEach((t) => t.stop());
-      showToast(`${inputs.length} microfone(s) detectado(s) e liberado(s)!`);
-      return true;
     }
+    stream.getTracks().forEach((t) => t.stop());
+    showToast(`${inputs.length} microfone(s) detectado(s)!`);
+    return true;
   } catch (err) {
     console.error(err);
-    showToast('Permissão do microfone bloqueada. Abra via HTTPS (GitHub Pages) e clique em Permitir.', 6000);
+    showToast('Permissão do microfone bloqueada. Clique no cadeado ao lado da URL e permita o microfone.', 6000);
     return false;
   }
 }
 
-// ==================== AUDIO ENGINE (PCM 16-BIT 44.1 KHZ WAV) ====================
+// ==================== AUDIO TELEMETRY + WAV CAPTURE LOOP ====================
 function closeAudioGraph() {
-  cancelAnimationFrame(monitorLoopId);
-  monitorLoopId = null;
-  if (processorNode) {
-    try { processorNode.disconnect(); } catch (_) {}
-    processorNode = null;
-  }
-  if (sourceNode) {
-    try { sourceNode.disconnect(); } catch (_) {}
-    sourceNode = null;
-  }
-  if (audioCtx) {
-    try { audioCtx.close(); } catch (_) {}
-    audioCtx = null;
-  }
-  if (mediaStream) {
-    mediaStream.getTracks().forEach((t) => t.stop());
-    mediaStream = null;
-  }
+  cancelAnimationFrame(rafId);
+  rafId = null;
+  if (processorNode) { try { processorNode.disconnect(); } catch (_) {} processorNode = null; }
+  if (sourceNode) { try { sourceNode.disconnect(); } catch (_) {} sourceNode = null; }
+  if (audioCtx) { try { audioCtx.close(); } catch (_) {} audioCtx = null; }
+  if (mediaStream) { mediaStream.getTracks().forEach((t) => t.stop()); mediaStream = null; }
   analyser = null;
-  els.vuFill.style.width = '0%';
-  els.vuDb.textContent = '-- dB';
-  els.ambientGlow.style.opacity = '1';
-  els.caliperLed.setAttribute('fill', '#3A1510');
+  ledEls.forEach((el) => { el.className = 'led-seg'; });
+  els.vuDbLive.textContent = '-- dB';
+  els.envDiagLabel.textContent = 'Ambiente: microfone em standby';
+  drawIdleScope();
 }
 
 async function toggleMicTest() {
@@ -401,23 +419,25 @@ async function toggleMicTest() {
   if (isTestingMic) {
     isTestingMic = false;
     closeAudioGraph();
-    els.btnTestMic.textContent = 'Testar Microfone';
-    els.hubKicker.textContent = 'Estúdio Pronto';
-    els.hubSub.textContent = 'WAV 44.1 kHz';
+    els.btnTestMic.textContent = 'Testar';
+    els.liveStatePill.className = 'live-pill';
+    els.liveStatePill.textContent = 'STANDBY';
     return;
   }
   const ok = await detectMicrophones(true);
   if (!ok) return;
   isTestingMic = true;
   els.btnTestMic.textContent = 'Parar Teste';
-  els.hubKicker.textContent = 'Testando Microfone';
-  setupAnalyserAndLoop(false);
+  els.liveStatePill.className = 'live-pill test';
+  els.liveStatePill.textContent = 'TESTE MIC';
+  startAudioLoop(false);
 }
 
-function setupAnalyserAndLoop(capturePcm) {
+function startAudioLoop(capturePcm) {
   const Ctx = window.AudioContext || window.webkitAudioContext;
   audioCtx = new Ctx();
   recSampleRate = audioCtx.sampleRate;
+  els.sampleRateTag.textContent = `${(recSampleRate / 1000).toFixed(1)} kHz → 44.1 WAV`;
   sourceNode = audioCtx.createMediaStreamSource(mediaStream);
   analyser = audioCtx.createAnalyser();
   analyser.fftSize = 1024;
@@ -425,11 +445,11 @@ function setupAnalyserAndLoop(capturePcm) {
 
   if (capturePcm) {
     processorNode = audioCtx.createScriptProcessor(4096, 1, 1);
-    const silentGain = audioCtx.createGain();
-    silentGain.gain.value = 0;
+    const silent = audioCtx.createGain();
+    silent.gain.value = 0;
     sourceNode.connect(processorNode);
-    processorNode.connect(silentGain);
-    silentGain.connect(audioCtx.destination);
+    processorNode.connect(silent);
+    silent.connect(audioCtx.destination);
     processorNode.onaudioprocess = (ev) => {
       if (!isRecording) return;
       const ch = ev.inputBuffer.getChannelData(0);
@@ -441,10 +461,14 @@ function setupAnalyserAndLoop(capturePcm) {
   }
 
   const timeBuf = new Float32Array(analyser.fftSize);
-  const ringCirc = 904.78;
+  const scopeCtx = els.scopeCanvas.getContext('2d');
+  lastScrollTs = performance.now();
 
-  const tick = () => {
+  const frame = (now) => {
     if (!analyser) return;
+    const dtSec = Math.min(0.1, (now - lastScrollTs) / 1000);
+    lastScrollTs = now;
+
     analyser.getFloatTimeDomainData(timeBuf);
     let sumSq = 0;
     let peak = 0;
@@ -455,209 +479,187 @@ function setupAnalyserAndLoop(capturePcm) {
     }
     const rms = Math.sqrt(sumSq / timeBuf.length);
     const db = 20 * Math.log10(rms + 1e-6);
-    const norm = Math.max(0, Math.min(1, (db + 54) / 50));
+    const norm = Math.max(0, Math.min(1, (db + 52) / 48));
 
-    els.vuFill.style.width = `${(norm * 100).toFixed(1)}%`;
-    els.vuDb.textContent = db < -55 ? '-∞ dB' : `${db.toFixed(0)} dB`;
-
-    // Drive signature glowing brake rotor heat & spin directly from mic input
-    const glowPx = 36 + norm * 42;
-    els.rotorStage.style.filter = `drop-shadow(0 0 ${glowPx.toFixed(0)}px rgba(255, ${Math.round(84 + norm * 56)}, 16, ${(0.28 + norm * 0.48).toFixed(2)}))`;
-    els.ambientGlow.style.opacity = (0.85 + norm * 0.55).toFixed(2);
-
-    if (isRecording) {
-      rotorAngle = (rotorAngle + 0.16 + norm * 0.9) % 360;
-      els.rotorSpinGroup.style.transform = `rotate(${rotorAngle.toFixed(2)}deg)`;
-      const elapsedSec = totalSamples / Math.max(1, recSampleRate);
-
-      if (!isRoomTone) {
-        els.hubBig.textContent = formatClock(elapsedSec);
-        els.hubSub.textContent = peak > 0.96 ? 'CLIPPING! Afaste um pouco' : `${db < -50 ? '-∞' : db.toFixed(0)} dB · Nível OK`;
-        els.caliperLed.setAttribute('fill', peak > 0.96 ? '#FF2D20' : '#FF7A18');
-        const scriptFrac = Math.min(1, (currentIdx + 1) / scriptBlocks.length);
-        els.rotorProgressRing.style.strokeDashoffset = (ringCirc * (1 - scriptFrac)).toFixed(1);
+    // Update Hypercar Shift-Light LEDs (16 segments)
+    const lit = Math.round(norm * 16);
+    for (let i = 0; i < 16; i++) {
+      if (i < lit) {
+        if (i < 7) ledEls[i].className = 'led-seg on-green';
+        else if (i < 11) ledEls[i].className = 'led-seg on-amber';
+        else if (i < 14) ledEls[i].className = 'led-seg on-orange';
+        else ledEls[i].className = 'led-seg on-red';
       } else {
-        els.caliperLed.setAttribute('fill', '#F5B700');
+        ledEls[i].className = 'led-seg';
       }
-    } else if (isTestingMic) {
-      els.hubSub.textContent = peak > 0.96 ? 'ALTO DEMAIS (CLIP)' : `${db < -50 ? '-∞' : db.toFixed(0)} dB · ${recSampleRate / 1000} kHz`;
-      els.rotorProgressRing.style.strokeDashoffset = (ringCirc * (1 - norm)).toFixed(1);
-      els.caliperLed.setAttribute('fill', '#1FD16C');
     }
 
-    monitorLoopId = requestAnimationFrame(tick);
+    els.vuDbLive.textContent = db < -54 ? '-∞ dB' : `${db.toFixed(0)} dB`;
+    if (peak > 0.96) {
+      els.envDiagLabel.textContent = 'CLIPPING! Afaste 3cm do microfone';
+      els.envDiagLabel.style.color = '#ff5e57';
+    } else if (db > -24 && db <= -6) {
+      els.envDiagLabel.textContent = 'Captação vocal na zona ideal ✓';
+      els.envDiagLabel.style.color = '#6df0a4';
+    } else if (db <= -38) {
+      els.envDiagLabel.textContent = 'Fundo limpo e silencioso ✓';
+      els.envDiagLabel.style.color = '#98a0ad';
+    } else {
+      els.envDiagLabel.textContent = 'Sinal ativo · ótimo nível';
+      els.envDiagLabel.style.color = '#ffb870';
+    }
+
+    // Draw live glowing orange oscilloscope waveform
+    const sw = els.scopeCanvas.width;
+    const sh = els.scopeCanvas.height;
+    scopeCtx.fillStyle = '#0c0d11';
+    scopeCtx.fillRect(0, 0, sw, sh);
+    scopeCtx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+    scopeCtx.lineWidth = 1;
+    scopeCtx.beginPath();
+    scopeCtx.moveTo(0, sh / 2);
+    scopeCtx.lineTo(sw, sh / 2);
+    scopeCtx.stroke();
+
+    const grad = scopeCtx.createLinearGradient(0, 0, sw, 0);
+    grad.addColorStop(0, '#FF9E42');
+    grad.addColorStop(0.5, '#FF6219');
+    grad.addColorStop(1, '#FF9E42');
+    scopeCtx.strokeStyle = peak > 0.96 ? '#ff3b30' : grad;
+    scopeCtx.lineWidth = 2.2;
+    scopeCtx.beginPath();
+    const step = timeBuf.length / sw;
+    for (let x = 0; x < sw; x++) {
+      const sample = timeBuf[Math.floor(x * step)] || 0;
+      const y = sh / 2 + Math.max(-1, Math.min(1, sample * 2.4)) * (sh * 0.44);
+      if (x === 0) scopeCtx.moveTo(x, y);
+      else scopeCtx.lineTo(x, y);
+    }
+    scopeCtx.stroke();
+
+    // Update recording clock + smooth auto-scroll teleprompter
+    if (isRecording) {
+      const elapsedSec = totalSamples / Math.max(1, recSampleRate);
+      const clockHtml = formatClockHtml(elapsedSec);
+      els.clockReadout.innerHTML = clockHtml;
+      els.bannerTimer.textContent = formatClock(elapsedSec);
+
+      if (!isRoomTone && els.autoScrollToggle.checked && !scrollPaused) {
+        const vp = els.prompterViewport;
+        const maxScroll = vp.scrollHeight - vp.clientHeight;
+        if (vp.scrollTop < maxScroll) {
+          vp.scrollTop += scrollSpeed * dtSec;
+          updateActiveParagraphHighlight();
+        }
+      }
+    }
+
+    rafId = requestAnimationFrame(frame);
   };
-  monitorLoopId = requestAnimationFrame(tick);
+  rafId = requestAnimationFrame(frame);
 }
 
-// ==================== RECORDING FLOW (5s ROOM TONE + MARKER SYNC) ====================
+// ==================== FLUID RECORDING LIFECYCLE ====================
 async function startRecording() {
   if (isRecording) return;
   if (isTestingMic) {
     isTestingMic = false;
-    els.btnTestMic.textContent = 'Testar Microfone';
+    els.btnTestMic.textContent = 'Testar';
   }
   const ok = await detectMicrophones(true);
   if (!ok) return;
 
   pcmChunks = [];
   totalSamples = 0;
-  recMarkers = [];
-  activeMarker = null;
-  completedSet = new Set();
-  currentIdx = 0;
+  chapterTimestamps = [];
+  scrollPaused = false;
   els.reviewCard.hidden = true;
-  els.uploadStatus.hidden = true;
+  els.prompterViewport.scrollTop = 0;
+  updateActiveParagraphHighlight();
 
   isRecording = true;
-  recStartWallMs = Date.now();
-  els.idleControls.hidden = true;
-  els.liveControls.hidden = false;
-  els.prompterCard.classList.add('is-recording');
+  els.btnStartRec.hidden = true;
+  els.btnStopRec.hidden = false;
+  els.btnPreviewScroll.hidden = true;
+  els.btnPauseScroll.hidden = false;
+  els.btnPauseScroll.innerHTML = 'Pausar Rolagem <kbd>Espaço</kbd>';
+  els.prompterShell.classList.add('is-recording');
 
-  setupAnalyserAndLoop(true);
+  startAudioLoop(true);
 
   if (els.roomToneToggle.checked) {
-    runRoomTonePhase(5);
+    beginRoomToneCountdown(5);
   } else {
-    beginBlockCapture(0);
+    enterOnAirState();
   }
 }
 
-function runRoomTonePhase(seconds) {
+function beginRoomToneCountdown(seconds) {
   isRoomTone = true;
   let rem = seconds;
-  const ringCirc = 904.78;
-  els.prompterCard.classList.add('is-roomtone');
-  els.btnNextBlock.disabled = true;
-  els.btnRedoBlock.disabled = true;
+  els.liveStatePill.className = 'live-pill room';
+  els.liveStatePill.textContent = `SILÊNCIO ${rem}s`;
+  els.statusBanner.hidden = false;
+  els.statusBanner.classList.remove('on-air');
+  els.bannerText.textContent = `Silêncio anti-ruído (${rem}s) — fique quietinho e já vá lendo a primeira frase com os olhos...`;
 
-  const paintCountdown = () => {
-    els.hubKicker.textContent = 'Silêncio Anti-Ruído';
-    els.hubBig.textContent = String(rem);
-    els.hubSub.textContent = 'NÃO FALE AINDA';
-    els.hubDetail.textContent = 'Capturando perfil de ruído do quarto...';
-    els.blockCode.textContent = `ANTI-RUÍDO · ${rem}s`;
-    els.chapterTag.textContent = 'Preparando captação limpa';
-    els.cueLine.textContent = 'Fique em silêncio absoluto — isso permite remover 99% do ruído de fundo depois.';
-    els.prompterText.textContent = `Aguarde ${rem} segundo${rem > 1 ? 's' : ''} em silêncio...`;
-    els.pronounceHint.hidden = true;
-    els.rotorProgressRing.style.strokeDashoffset = (ringCirc * (rem / seconds)).toFixed(1);
-  };
-
-  paintCountdown();
   roomToneTimer = setInterval(() => {
     rem -= 1;
     if (rem <= 0) {
       clearInterval(roomToneTimer);
       roomToneTimer = null;
       isRoomTone = false;
-      els.prompterCard.classList.remove('is-roomtone');
-      els.btnNextBlock.disabled = false;
-      els.btnRedoBlock.disabled = false;
-      beginBlockCapture(0);
+      enterOnAirState();
     } else {
-      paintCountdown();
+      els.liveStatePill.textContent = `SILÊNCIO ${rem}s`;
+      els.bannerText.textContent = `Silêncio anti-ruído (${rem}s) — fique quietinho e já vá lendo a primeira frase com os olhos...`;
     }
   }, 1000);
 }
 
-function currentRecSec() {
-  return Number((totalSamples / Math.max(1, recSampleRate)).toFixed(3));
-}
-
-function beginBlockCapture(idx) {
-  currentIdx = idx;
-  const b = scriptBlocks[idx];
-  const nowSec = currentRecSec();
-  if (activeMarker && activeMarker.endSec === null) {
-    activeMarker.endSec = nowSec;
-  }
-  activeMarker = {
-    blockIndex: idx,
-    id: b.id,
-    code: b.code,
-    isShort: Boolean(b.isShort),
-    text: b.text,
-    startSec: nowSec,
-    endSec: null,
-    status: 'active',
-  };
-  recMarkers.push(activeMarker);
-  els.hubKicker.textContent = '● GRAVANDO';
-  renderPrompter();
-}
-
-function nextBlockWhileRecording() {
-  if (!isRecording || isRoomTone) return;
-  completedSet.add(currentIdx);
-  if (activeMarker) activeMarker.endSec = currentRecSec();
-  if (currentIdx + 1 < scriptBlocks.length) {
-    beginBlockCapture(currentIdx + 1);
-  } else {
-    showToast('Último bloco concluído! Finalizando gravação...');
-    stopRecording();
-  }
-}
-
-function redoBlockWhileRecording() {
-  if (!isRecording || isRoomTone) return;
-  const nowSec = currentRecSec();
-  if (activeMarker) {
-    activeMarker.endSec = nowSec;
-    activeMarker.status = 'discarded';
-  }
-  showToast(`Bloco ${scriptBlocks[currentIdx].code} marcado para refazer — pode ler de novo!`);
-  beginBlockCapture(currentIdx);
-}
-
-function jumpToBlockWhileRecording(targetIdx) {
-  if (activeMarker) activeMarker.endSec = currentRecSec();
-  completedSet.add(currentIdx);
-  beginBlockCapture(targetIdx);
+function enterOnAirState() {
+  els.liveStatePill.className = 'live-pill rec';
+  els.liveStatePill.textContent = '● GRAVANDO';
+  els.statusBanner.hidden = false;
+  els.statusBanner.classList.add('on-air');
+  els.bannerText.textContent = 'NO AR — Pode falar de forma natural e fluida! (Use a roda do mouse ou Espaço só se quiser pausar a rolagem)';
 }
 
 async function stopRecording() {
   if (!isRecording) return;
-  if (roomToneTimer) {
-    clearInterval(roomToneTimer);
-    roomToneTimer = null;
-  }
+  if (roomToneTimer) { clearInterval(roomToneTimer); roomToneTimer = null; }
   isRecording = false;
   isRoomTone = false;
-
-  const endSec = currentRecSec();
-  if (activeMarker && activeMarker.endSec === null) {
-    activeMarker.endSec = endSec;
-    completedSet.add(currentIdx);
-  }
-
   closeAudioGraph();
-  els.idleControls.hidden = false;
-  els.liveControls.hidden = true;
-  els.prompterCard.classList.remove('is-recording', 'is-roomtone');
-  els.btnNextBlock.disabled = false;
-  els.btnRedoBlock.disabled = false;
 
-  if (totalSamples < recSampleRate * 0.4) {
+  els.btnStartRec.hidden = false;
+  els.btnStopRec.hidden = true;
+  els.btnPreviewScroll.hidden = false;
+  els.btnPauseScroll.hidden = true;
+  els.statusBanner.hidden = true;
+  els.prompterShell.classList.remove('is-recording');
+  els.liveStatePill.className = 'live-pill';
+  els.liveStatePill.textContent = 'PROCESSANDO';
+
+  if (totalSamples < recSampleRate * 0.5) {
+    els.liveStatePill.textContent = 'STANDBY';
+    els.clockReadout.innerHTML = '00:00<span class="clock-ms">.0</span>';
     showToast('Gravação muito curta, descartada.');
-    els.hubKicker.textContent = 'Estúdio Pronto';
-    els.hubBig.textContent = '00:00';
     return;
   }
 
-  els.hubKicker.textContent = 'Processando WAV...';
   const merged = mergeFloat32(pcmChunks, totalSamples);
   const targetSr = 44100;
   const resampled = resampleLinear(merged, recSampleRate, targetSr);
   const durationSec = resampled.length / targetSr;
 
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-  const baseName = (els.scriptProjectName.value.trim() || 'RPM_LIVRE_Narracao').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const baseName = (els.scriptProjectName.value.trim() || 'RPM_LIVRE_Endurance_Voz_Kelvyn').replace(/[^a-zA-Z0-9_-]/g, '_');
   const wavName = `${baseName}_${stamp}.wav`;
 
-  const markersPayload = {
+  const metadata = {
     project: baseName,
+    mode: 'continuous_fluid',
     createdAt: new Date().toISOString(),
     sampleRate: targetSr,
     channels: 1,
@@ -666,11 +668,10 @@ async function stopRecording() {
     roomToneSec: els.roomToneToggle.checked ? 5.0 : 0.0,
     micLabel: els.micSelect.selectedOptions[0]?.textContent || 'Desconhecido',
     rawAudioMode: els.rawAudioToggle.checked,
-    markers: recMarkers,
+    chapterHints: chapterTimestamps,
   };
 
-  const wavBlob = encodeMonoWav16(resampled, targetSr, markersPayload);
-
+  const wavBlob = encodeMonoWav16(resampled, targetSr, metadata);
   if (latestTake?.wavUrl) URL.revokeObjectURL(latestTake.wavUrl);
   latestTake = {
     id: `take_${Date.now()}`,
@@ -679,41 +680,29 @@ async function stopRecording() {
     wavUrl: URL.createObjectURL(wavBlob),
     durationSec,
     sizeBytes: wavBlob.size,
-    markers: markersPayload,
     createdAt: new Date().toISOString(),
-    uploadedUrl: null,
   };
 
   await saveTakeToDb(latestTake);
   refreshTakesList();
-  showReviewDrawer(resampled);
-}
 
-function showReviewDrawer(samples) {
-  els.hubKicker.textContent = 'Gravação Pronta';
-  els.hubBig.textContent = formatClock(latestTake.durationSec);
-  els.hubSub.textContent = `${(latestTake.sizeBytes / 1e6).toFixed(2)} MB · WAV 16-bit`;
-  els.hubDetail.textContent = 'Baixe o WAV único e envie no Drive ou chat';
-  els.rotorProgressRing.style.strokeDashoffset = '0';
-  els.caliperLed.setAttribute('fill', '#1FD16C');
-
-  els.reviewMeta.textContent = `${latestTake.name} · ${formatClock(latestTake.durationSec)} · ${(latestTake.sizeBytes / 1e6).toFixed(2)} MB (WAV 44.1 kHz + marcadores embutidos)`;
+  els.liveStatePill.className = 'live-pill test';
+  els.liveStatePill.textContent = 'PRONTO ✓';
+  els.reviewMeta.textContent = `${wavName} · ${formatClock(durationSec)} · ${(wavBlob.size / 1e6).toFixed(2)} MB (WAV 16-bit 44.1 kHz sem compressão)`;
   els.reviewPlayer.src = latestTake.wavUrl;
-  els.btnUploadDrive.hidden = !(localStorage.getItem(DRIVE_URL_KEY) || '').trim();
   els.reviewCard.hidden = false;
-  drawWaveform(els.waveCanvas, samples);
-  renderBlocksGrid();
+  drawWaveform(els.waveCanvas, resampled);
+  document.body.classList.remove('focus-mode');
+  els.btnFocusMode.textContent = 'Tela Cheia';
   els.reviewCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  showToast('Áudio pronto! Clique em "1. Baixar Áudio (.WAV)" e envie no Drive ou chat.');
 }
 
-// ==================== WAV ENCODER & RESAMPLER (WITH EMBEDDED RIFF RPMM MARKERS CHUNK) ====================
+// ==================== WAV ENCODER (PCM 16-BIT + RIFF METADATA) ====================
 function mergeFloat32(chunks, totalLen) {
   const out = new Float32Array(totalLen);
   let off = 0;
-  for (const c of chunks) {
-    out.set(c, off);
-    off += c.length;
-  }
+  for (const c of chunks) { out.set(c, off); off += c.length; }
   return out;
 }
 
@@ -726,33 +715,33 @@ function resampleLinear(input, srcSr, dstSr) {
     const pos = i * ratio;
     const i0 = Math.floor(pos);
     const i1 = Math.min(input.length - 1, i0 + 1);
-    const frac = pos - i0;
-    out[i] = input[i0] * (1 - frac) + input[i1] * frac;
+    const f = pos - i0;
+    out[i] = input[i0] * (1 - f) + input[i1] * f;
   }
   return out;
 }
 
-function encodeMonoWav16(samples, sampleRate, markersPayload = null) {
+function encodeMonoWav16(samples, sampleRate, metaObj = null) {
   const pcmBytes = samples.length * 2;
   let metaBytes = null;
   let paddedMetaLen = 0;
-  if (markersPayload) {
-    metaBytes = new TextEncoder().encode(JSON.stringify(markersPayload));
-    paddedMetaLen = metaBytes.length + (metaBytes.length % 2); // RIFF word-alignment
+  if (metaObj) {
+    metaBytes = new TextEncoder().encode(JSON.stringify(metaObj));
+    paddedMetaLen = metaBytes.length + (metaBytes.length % 2);
   }
-  const extraChunkLen = metaBytes ? 8 + paddedMetaLen : 0;
-  const buf = new ArrayBuffer(44 + pcmBytes + extraChunkLen);
+  const extraLen = metaBytes ? 8 + paddedMetaLen : 0;
+  const buf = new ArrayBuffer(44 + pcmBytes + extraLen);
   const view = new DataView(buf);
   const u8 = new Uint8Array(buf);
   const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
 
   writeStr(0, 'RIFF');
-  view.setUint32(4, 36 + pcmBytes + extraChunkLen, true);
+  view.setUint32(4, 36 + pcmBytes + extraLen, true);
   writeStr(8, 'WAVE');
   writeStr(12, 'fmt ');
   view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true); // PCM
-  view.setUint16(22, 1, true); // Mono
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
   view.setUint32(24, sampleRate, true);
   view.setUint32(28, sampleRate * 2, true);
   view.setUint16(32, 2, true);
@@ -765,14 +754,11 @@ function encodeMonoWav16(samples, sampleRate, markersPayload = null) {
     const s = Math.max(-1, Math.min(1, samples[i]));
     view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
   }
-
   if (metaBytes) {
     writeStr(offset, 'RPMM');
     view.setUint32(offset + 4, paddedMetaLen, true);
     u8.set(metaBytes, offset + 8);
-    if (paddedMetaLen > metaBytes.length) {
-      u8[offset + 8 + metaBytes.length] = 0x20; // space pad for valid JSON & RIFF even size
-    }
+    if (paddedMetaLen > metaBytes.length) u8[offset + 8 + metaBytes.length] = 0x20;
   }
   return new Blob([buf], { type: 'audio/wav' });
 }
@@ -781,17 +767,14 @@ function drawWaveform(canvas, samples) {
   const ctx = canvas.getContext('2d');
   const w = canvas.width;
   const h = canvas.height;
-  ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = '#0d0e12';
+  ctx.fillStyle = '#0c0d11';
   ctx.fillRect(0, 0, w, h);
-
   const step = Math.max(1, Math.floor(samples.length / w));
   const mid = h / 2;
   const grad = ctx.createLinearGradient(0, 0, w, 0);
-  grad.addColorStop(0, '#FF9D42');
+  grad.addColorStop(0, '#FF9E42');
   grad.addColorStop(1, '#FF4D00');
   ctx.fillStyle = grad;
-
   for (let x = 0; x < w; x++) {
     let min = 1, max = -1;
     const base = x * step;
@@ -805,127 +788,20 @@ function drawWaveform(canvas, samples) {
   }
 }
 
-// ==================== GOOGLE DRIVE AUTOMATED UPLOAD (OPTIONAL) ====================
-function restoreDriveUrl() {
-  const saved = localStorage.getItem(DRIVE_URL_KEY) || '';
-  els.driveEndpointInput.value = saved;
-  els.driveStatusDot.classList.toggle('connected', Boolean(saved));
-  els.btnUploadDrive.hidden = !saved;
+function downloadTake(take) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(take.wavBlob);
+  a.download = take.name;
+  a.click();
+  showToast('Áudio WAV baixado! Agora arraste no chat ou na pasta do Drive.');
 }
 
-async function saveAndTestDriveUrl() {
-  const url = els.driveEndpointInput.value.trim();
-  if (!url) {
-    localStorage.removeItem(DRIVE_URL_KEY);
-    els.driveStatusDot.classList.remove('connected');
-    els.btnUploadDrive.hidden = true;
-    els.driveTestMsg.textContent = 'URL removida. Os áudios continuarão salvos localmente.';
-    return;
-  }
-  localStorage.setItem(DRIVE_URL_KEY, url);
-  els.driveTestMsg.textContent = 'Testando conexão com seu Google Drive...';
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'ping' }),
-    });
-    const data = await res.json();
-    if (data.ok) {
-      els.driveStatusDot.classList.add('connected');
-      els.btnUploadDrive.hidden = false;
-      els.driveTestMsg.innerHTML = `Conectado com sucesso à pasta <strong>${data.folderName}</strong> (<code>${data.folderId}</code>)!`;
-      showToast('Google Drive conectado automaticamente!');
-    } else {
-      throw new Error(data.error || 'Resposta inválida');
-    }
-  } catch (err) {
-    els.driveStatusDot.classList.remove('connected');
-    els.driveTestMsg.textContent = `Não foi possível testar agora (${err.message}). Confira se implantou como "Qualquer pessoa" e copiou a URL /exec.`;
-  }
-}
-
-function blobToBase64(blob) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const s = String(reader.result || '');
-      resolve(s.includes(',') ? s.split(',')[1] : s);
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(blob);
-  });
-}
-
-async function uploadTakeToDrive(take, statusTargetEl = els.uploadStatus) {
-  const endpoint = (localStorage.getItem(DRIVE_URL_KEY) || '').trim();
-  if (!endpoint) {
-    showToast('Sem Apps Script configurado — clique em "Baixar Áudio Pronto (.WAV)" e arraste na pasta do Drive!', 4500);
-    return;
-  }
-
-  if (statusTargetEl) {
-    statusTargetEl.hidden = false;
-    statusTargetEl.className = 'upload-status';
-    statusTargetEl.textContent = `Enviando ${(take.sizeBytes / 1e6).toFixed(2)} MB (WAV + marcadores) para o Google Drive...`;
-  }
-  els.btnUploadDrive.disabled = true;
-
-  try {
-    const wavBase64 = await blobToBase64(take.wavBlob);
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        action: 'upload',
-        wavName: take.name,
-        wavBase64,
-        markers: take.markers,
-      }),
-    });
-    const data = await res.json();
-    if (!data.ok) throw new Error(data.error || 'Erro desconhecido no Drive');
-
-    take.uploadedUrl = data.url;
-    await saveTakeToDb(take);
-    refreshTakesList();
-
-    if (statusTargetEl) {
-      statusTargetEl.className = 'upload-status ok';
-      statusTargetEl.innerHTML = `
-        <strong>Salvo no Google Drive com sucesso!</strong><br />
-        Arquivo: <a href="${data.url}" target="_blank" rel="noopener">${data.fileName}</a> (ID: <code>${data.fileId}</code>)<br />
-        Agora basta me avisar no chat: <em>"Subi a narração no Drive!"</em> que eu limpo o ruído e monto o 16:9 e o Short 9:16!
-      `;
-    }
-    showToast('Áudio enviado automaticamente para o Google Drive!');
-  } catch (err) {
-    if (statusTargetEl) {
-      statusTargetEl.className = 'upload-status err';
-      statusTargetEl.textContent = `Falha no envio automático: ${err.message}. Clique em "1. Baixar Áudio Pronto (.WAV)" e arraste na pasta do Drive.`;
-    }
-  } finally {
-    els.btnUploadDrive.disabled = false;
-  }
-}
-
-function downloadTakeBundle(take) {
-  const a1 = document.createElement('a');
-  a1.href = URL.createObjectURL(take.wavBlob);
-  a1.download = take.name;
-  a1.click();
-  showToast('Áudio WAV (com marcadores embutidos) baixado! Agora arraste no chat ou na pasta do Drive.');
-}
-
-// ==================== INDEXEDDB LOCAL STORAGE ====================
+// ==================== INDEXEDDB TAKES ====================
 function openDb() {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, 1);
     req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(DB_STORE)) {
-        db.createObjectStore(DB_STORE, { keyPath: 'id' });
-      }
+      if (!req.result.objectStoreNames.contains(DB_STORE)) req.result.createObjectStore(DB_STORE, { keyPath: 'id' });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -935,16 +811,9 @@ function openDb() {
 async function saveTakeToDb(take) {
   try {
     const db = await openDb();
-    const tx = db.transaction(DB_STORE, 'readwrite');
-    tx.objectStore(DB_STORE).put({
-      id: take.id,
-      name: take.name,
-      wavBlob: take.wavBlob,
-      durationSec: take.durationSec,
-      sizeBytes: take.sizeBytes,
-      markers: take.markers,
-      createdAt: take.createdAt,
-      uploadedUrl: take.uploadedUrl || null,
+    db.transaction(DB_STORE, 'readwrite').objectStore(DB_STORE).put({
+      id: take.id, name: take.name, wavBlob: take.wavBlob,
+      durationSec: take.durationSec, sizeBytes: take.sizeBytes, createdAt: take.createdAt,
     });
   } catch (_) {}
 }
@@ -953,32 +822,21 @@ async function listTakesFromDb() {
   try {
     const db = await openDb();
     return await new Promise((resolve, reject) => {
-      const tx = db.transaction(DB_STORE, 'readonly');
-      const req = tx.objectStore(DB_STORE).getAll();
+      const req = db.transaction(DB_STORE, 'readonly').objectStore(DB_STORE).getAll();
       req.onsuccess = () => resolve((req.result || []).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')));
       req.onerror = () => reject(req.error);
     });
-  } catch (_) {
-    return [];
-  }
-}
-
-async function deleteTakeFromDb(id) {
-  const db = await openDb();
-  const tx = db.transaction(DB_STORE, 'readwrite');
-  tx.objectStore(DB_STORE).delete(id);
+  } catch (_) { return []; }
 }
 
 async function refreshTakesList() {
   const takes = await listTakesFromDb();
   els.takesCountBadge.textContent = String(takes.length);
   els.takesCountBadge.hidden = takes.length === 0;
-
   if (!takes.length) {
-    els.takesList.innerHTML = '<div class="empty-state">Nenhuma gravação feita ainda. Vá na aba <strong>Estúdio</strong> e clique em <strong>Iniciar Gravação</strong>.</div>';
+    els.takesList.innerHTML = '<div class="empty-state">Nenhuma gravação salva ainda. Volte na aba <strong>Estúdio</strong> e clique em <strong>Iniciar Gravação</strong>.</div>';
     return;
   }
-
   els.takesList.innerHTML = '';
   takes.forEach((t) => {
     const row = document.createElement('div');
@@ -987,130 +845,218 @@ async function refreshTakesList() {
     row.innerHTML = `
       <div class="take-info">
         <strong>${t.name}</strong>
-        <span>${formatClock(t.durationSec)} · ${(t.sizeBytes / 1e6).toFixed(2)} MB · ${t.uploadedUrl ? 'Enviado ao Drive ✓' : 'Salvo localmente'}</span>
+        <span>${formatClock(t.durationSec)} · ${(t.sizeBytes / 1e6).toFixed(2)} MB · WAV 44.1 kHz</span>
       </div>
       <div class="take-controls">
-        <audio controls src="${url}" style="height:36px;max-width:240px;"></audio>
-        <button class="btn-primary btn-sm" data-act="upload" type="button">Drive</button>
-        <button class="btn-secondary btn-sm" data-act="dl" type="button">Baixar</button>
-        <button class="btn-ghost" data-act="del" type="button">Excluir</button>
+        <audio controls src="${url}" style="height:36px;max-width:250px;"></audio>
+        <button class="btn-primary btn-sm" data-act="dl" type="button">Baixar WAV</button>
+        <button class="btn-ghost btn-sm" data-act="del" type="button">Excluir</button>
       </div>
     `;
-    row.querySelector('[data-act="upload"]').addEventListener('click', () => uploadTakeToDrive(t, null));
-    row.querySelector('[data-act="dl"]').addEventListener('click', () => downloadTakeBundle(t));
-    row.querySelector('[data-act="del"]').addEventListener('click', async () => {
-      await deleteTakeFromDb(t.id);
+    row.querySelector('[data-act="dl"]').onclick = () => downloadTake(t);
+    row.querySelector('[data-act="del"]').onclick = async () => {
+      const db = await openDb();
+      db.transaction(DB_STORE, 'readwrite').objectStore(DB_STORE).delete(t.id);
       refreshTakesList();
-      showToast('Gravação removida do navegador.');
-    });
+      showToast('Gravação excluída.');
+    };
     els.takesList.appendChild(row);
   });
 }
 
 // ==================== SCRIPT EDITOR ====================
-function syncScriptEditorFromBlocks() {
-  els.rawScriptArea.value = scriptBlocks.map((b) => b.text).join('\n\n');
+function loadSavedChapters() {
+  try {
+    const raw = localStorage.getItem(CUSTOM_SCRIPT_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length) return parsed;
+    }
+  } catch (_) {}
+  return DEFAULT_ENDURANCE_CHAPTERS.map((c) => ({ ...c, paragraphs: [...c.paragraphs] }));
+}
+
+function syncEditorFromChapters() {
+  els.rawScriptArea.value = chapters
+    .map((c) => `## ${c.title}\n${c.paragraphs.join('\n\n')}`)
+    .join('\n\n');
 }
 
 function applyCustomScript() {
-  const parts = els.rawScriptArea.value
-    .split(/\n\s*\n/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  if (!parts.length) {
-    showToast('Cole pelo menos um bloco de roteiro.');
-    return;
+  const lines = els.rawScriptArea.value.split('\n');
+  const parsed = [];
+  let cur = null;
+  let buf = [];
+  const flushPara = () => {
+    const t = buf.join(' ').trim();
+    if (t) {
+      if (!cur) {
+        cur = { id: 'cap01', num: '01', title: 'Roteiro Principal', cue: '', paragraphs: [] };
+        parsed.push(cur);
+      }
+      cur.paragraphs.push(t);
+    }
+    buf = [];
+  };
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('##')) {
+      flushPara();
+      const idx = parsed.length + 1;
+      const title = trimmed.replace(/^#+\s*/, '').trim() || `Capítulo ${idx}`;
+      cur = {
+        id: `cap_${idx}`,
+        num: String(idx).padStart(2, '0'),
+        isShort: /short/i.test(title),
+        title,
+        cue: '',
+        paragraphs: [],
+      };
+      parsed.push(cur);
+    } else if (!trimmed) {
+      flushPara();
+    } else {
+      buf.push(trimmed);
+    }
   }
-  scriptBlocks = parts.map((text, i) => ({
-    id: `b${String(i + 1).padStart(2, '0')}`,
-    code: String(i + 1).padStart(2, '0'),
-    chapter: `Bloco ${i + 1} de ${parts.length}`,
-    cue: 'Leia com naturalidade e pressione Espaço ao terminar o bloco',
-    text,
-  }));
-  localStorage.setItem(CUSTOM_SCRIPT_KEY, JSON.stringify(scriptBlocks));
-  currentIdx = 0;
-  completedSet = new Set();
-  renderPrompter();
+  flushPara();
+  const valid = parsed.filter((c) => c.paragraphs.length > 0);
+  if (!valid.length) { showToast('Cole algum texto antes de aplicar.'); return; }
+  chapters = valid;
+  localStorage.setItem(CUSTOM_SCRIPT_KEY, JSON.stringify(chapters));
+  renderTeleprompter();
   switchTab('studio');
-  showToast(`${scriptBlocks.length} blocos carregados no Teleprompter!`);
+  els.prompterViewport.scrollTop = 0;
+  showToast('Roteiro atualizado no Teleprompter!');
 }
 
-function resetEnduranceScript() {
-  localStorage.removeItem(CUSTOM_SCRIPT_KEY);
-  scriptBlocks = DEFAULT_ENDURANCE_SCRIPT.map((b) => ({ ...b }));
-  els.scriptProjectName.value = 'RPM_LIVRE_Endurance_Voz_Kelvyn';
-  syncScriptEditorFromBlocks();
-  currentIdx = 0;
-  completedSet = new Set();
-  renderPrompter();
-  showToast('Roteiro oficial de Endurance (24 blocos) restaurado!');
+// ==================== TABS, EVENTS & SHORTCUTS ====================
+function setupTabs() {
+  document.querySelectorAll('.nav-item[data-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
 }
 
-// ==================== UTILS & EVENTS ====================
+function switchTab(name) {
+  document.querySelectorAll('.nav-item[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+  document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === `panel-${name}`));
+  if (name === 'takes') refreshTakesList();
+}
+
 function formatClock(sec) {
   const s = Math.max(0, Math.floor(sec));
-  const mm = String(Math.floor(s / 60)).padStart(2, '0');
-  const ss = String(s % 60).padStart(2, '0');
-  return `${mm}:${ss}`;
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function formatClockHtml(sec) {
+  const tenths = Math.floor((sec % 1) * 10);
+  return `${formatClock(sec)}<span class="clock-ms">.${tenths}</span>`;
+}
+
+function stopPreviewScroll() {
+  if (!isPreviewScrolling) return;
+  isPreviewScrolling = false;
+  cancelAnimationFrame(previewScrollRaf);
+  previewScrollRaf = null;
+  els.btnPreviewScroll.textContent = 'Testar Rolagem';
+}
+
+function togglePreviewScroll() {
+  if (isRecording) return;
+  if (isPreviewScrolling) {
+    stopPreviewScroll();
+    return;
+  }
+  isPreviewScrolling = true;
+  els.btnPreviewScroll.textContent = 'Parar Rolagem';
+  let prev = performance.now();
+  const step = (now) => {
+    if (!isPreviewScrolling) return;
+    const dt = Math.min(0.1, (now - prev) / 1000);
+    prev = now;
+    const vp = els.prompterViewport;
+    const maxS = vp.scrollHeight - vp.clientHeight;
+    if (vp.scrollTop < maxS) {
+      vp.scrollTop += scrollSpeed * dt;
+      updateActiveParagraphHighlight();
+      previewScrollRaf = requestAnimationFrame(step);
+    } else {
+      stopPreviewScroll();
+    }
+  };
+  previewScrollRaf = requestAnimationFrame(step);
+}
+
+function toggleScrollPause() {
+  scrollPaused = !scrollPaused;
+  els.btnPauseScroll.innerHTML = scrollPaused
+    ? 'Retomar Rolagem <kbd>Espaço</kbd>'
+    : 'Pausar Rolagem <kbd>Espaço</kbd>';
 }
 
 function setupEvents() {
-  els.btnDetectMic.addEventListener('click', () => detectMicrophones(false));
-  els.btnTestMic.addEventListener('click', toggleMicTest);
-  els.btnStartRec.addEventListener('click', startRecording);
-  els.btnNextBlock.addEventListener('click', nextBlockWhileRecording);
-  els.btnRedoBlock.addEventListener('click', redoBlockWhileRecording);
-  els.btnStopRec.addEventListener('click', stopRecording);
+  els.btnDetectMic.onclick = () => detectMicrophones(false);
+  els.btnTestMic.onclick = toggleMicTest;
+  els.btnStartRec.onclick = () => { stopPreviewScroll(); startRecording(); };
+  els.btnStopRec.onclick = stopRecording;
+  els.btnPreviewScroll.onclick = togglePreviewScroll;
+  els.btnPauseScroll.onclick = toggleScrollPause;
 
-  els.btnPrevPreview.addEventListener('click', () => {
-    if (currentIdx > 0) {
-      if (isRecording && !isRoomTone) jumpToBlockWhileRecording(currentIdx - 1);
-      else { currentIdx -= 1; renderPrompter(); }
-    }
-  });
-  els.btnNextPreview.addEventListener('click', () => {
-    if (currentIdx + 1 < scriptBlocks.length) {
-      if (isRecording && !isRoomTone) nextBlockWhileRecording();
-      else { currentIdx += 1; renderPrompter(); }
-    }
-  });
+  els.btnFocusMode.onclick = () => {
+    const active = document.body.classList.toggle('focus-mode');
+    els.btnFocusMode.textContent = active ? 'Sair Tela Cheia' : 'Tela Cheia';
+  };
 
-  els.btnUploadDrive.addEventListener('click', () => { if (latestTake) uploadTakeToDrive(latestTake); });
-  els.btnDownloadWav.addEventListener('click', () => { if (latestTake) downloadTakeBundle(latestTake); });
-  els.btnDiscardTake.addEventListener('click', () => {
+  els.scrollSpeedRange.oninput = () => {
+    scrollSpeed = Number(els.scrollSpeedRange.value);
+    els.scrollSpeedVal.textContent = `${scrollSpeed} px/s`;
+  };
+
+  els.btnFontDown.onclick = () => {
+    fontSizePx = Math.max(18, fontSizePx - 2);
+    els.fontSizeVal.textContent = `${fontSizePx}px`;
+    els.prompterViewport.style.setProperty('--prompter-font-size', `${fontSizePx}px`);
+  };
+
+  els.btnFontUp.onclick = () => {
+    fontSizePx = Math.min(44, fontSizePx + 2);
+    els.fontSizeVal.textContent = `${fontSizePx}px`;
+    els.prompterViewport.style.setProperty('--prompter-font-size', `${fontSizePx}px`);
+  };
+
+  els.btnScrollTop.onclick = () => {
+    els.prompterViewport.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  els.prompterViewport.addEventListener('scroll', updateActiveParagraphHighlight, { passive: true });
+
+  els.btnDownloadWav.onclick = () => { if (latestTake) downloadTake(latestTake); };
+  els.btnDiscardTake.onclick = () => {
     els.reviewCard.hidden = true;
-    currentIdx = 0;
-    completedSet = new Set();
-    renderPrompter();
-    els.hubKicker.textContent = 'Estúdio Pronto';
-    els.hubBig.textContent = '00:00';
-    els.hubSub.textContent = 'WAV 44.1 kHz';
-    els.rotorProgressRing.style.strokeDashoffset = '904.78';
-  });
+    els.prompterViewport.scrollTop = 0;
+    els.clockReadout.innerHTML = '00:00<span class="clock-ms">.0</span>';
+    els.liveStatePill.className = 'live-pill';
+    els.liveStatePill.textContent = 'STANDBY';
+  };
 
-  els.btnApplyScript.addEventListener('click', applyCustomScript);
-  els.btnResetEndurance.addEventListener('click', resetEnduranceScript);
-  els.btnSaveDriveUrl.addEventListener('click', saveAndTestDriveUrl);
-  els.btnCopyGasCode.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(GAS_CODE_TEMPLATE);
-      showToast('Código do Google Apps Script copiado!');
-    } catch (_) {
-      showToast('Selecione e copie o código manualmente.');
-    }
-  });
+  els.btnApplyScript.onclick = applyCustomScript;
+  els.btnResetEndurance.onclick = () => {
+    localStorage.removeItem(CUSTOM_SCRIPT_KEY);
+    chapters = DEFAULT_ENDURANCE_CHAPTERS.map((c) => ({ ...c, paragraphs: [...c.paragraphs] }));
+    els.scriptProjectName.value = 'RPM_LIVRE_Endurance_Voz_Kelvyn';
+    syncEditorFromChapters();
+    renderTeleprompter();
+    showToast('Roteiro Endurance restaurado!');
+  };
 
-  // Keyboard shortcuts during live recording (Space = Next Block, R = Redo Block)
   window.addEventListener('keydown', (e) => {
     if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
-    if (!isRecording || isRoomTone) return;
-    if (e.code === 'Space') {
+    if (e.code === 'Space' && isRecording && !isRoomTone) {
       e.preventDefault();
-      nextBlockWhileRecording();
-    } else if (e.key === 'r' || e.key === 'R') {
-      e.preventDefault();
-      redoBlockWhileRecording();
+      toggleScrollPause();
+    } else if (e.key === 'Escape' && document.body.classList.contains('focus-mode')) {
+      document.body.classList.remove('focus-mode');
+      els.btnFocusMode.textContent = 'Tela Cheia';
     }
   });
 }
