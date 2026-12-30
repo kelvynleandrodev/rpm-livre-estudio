@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kelvyn Leandro — Estúdio de Narração · RPM Livre</title>
+  <meta name="description" content="Estúdio automatizado de teleprompter, captação de microfone USB sem compressão e envio direto para o Google Drive — Kelvyn Leandro / RPM Livre." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Ambient radial brake glow behind right edge (matches kelvynleandro.com.br) -->
+  <div class="ambient-glow" id="ambientGlow" aria-hidden="true"></div>
+
+  <!-- Top Navigation matching kelvynleandro.com.br -->
+  <header class="topbar">
+    <a class="brand" href="#estudio" id="brandHome">Kelvyn Leandro</a>
+
+    <nav class="pill-nav" aria-label="Navegação do Estúdio">
+      <a class="nav-item" href="https://kelvynleandro.com.br" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
+        <span>Início</span>
+      </a>
+      <button class="nav-item active" data-tab="studio" id="tabStudioBtn" type="button">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/><path d="M8 21h8"/></svg>
+        <span>Estúdio</span>
+      </button>
+      <button class="nav-item" data-tab="scripts" id="tabScriptsBtn" type="button">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+        <span>Roteiros</span>
+      </button>
+      <button class="nav-item" data-tab="takes" id="tabTakesBtn" type="button">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+        <span>Gravações</span>
+        <span class="nav-badge" id="takesCountBadge" hidden>0</span>
+      </button>
+      <button class="nav-item" data-tab="drive" id="tabDriveBtn" type="button">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 17l4 4 8-14z"/><path d="m12 3 8 14h-8"/><path d="M4 17h16"/></svg>
+        <span>Google Drive</span>
+        <span class="status-dot" id="driveStatusDot" title="Status da conexão Google Drive"></span>
+      </button>
+    </nav>
+
+    <a class="rpm-pill" href="https://youtube.com/@rpm_livre" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="#FF2A2A"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.4.6A3 3 0 0 0 .5 6.2 31.4 31.4 0 0 0 0 12a31.4 31.4 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.6 9.4.6 9.4.6s7.5 0 9.4-.6a3 3 0 0 0 2.1-2.1A31.4 31.4 0 0 0 24 12a31.4 31.4 0 0 0-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/></svg>
+      <span>RPM Livre</span>
+    </a>
+  </header>
+
+  <main class="shell">
+    <!-- ==================== TAB 1: STUDIO (MAIN RECORDING VIEW) ==================== -->
+    <section class="tab-panel active" id="panel-studio">
+      <div class="hero-grid">
+        <!-- LEFT COLUMN: Headline + Hardware Controls + Interactive Teleprompter -->
+        <div class="studio-left">
+          <div class="hero-header">
+            <h1 class="hero-title">Estúdio de<br />Narração</h1>
+            <p class="hero-sub">
+              Capte seu microfone USB em WAV sem compressão, acompanhe o roteiro bloco a bloco e envie direto para o Google Drive.
+            </p>
+          </div>
+
+          <!-- Hardware Microphone Bar -->
+          <div class="mic-bar" id="micBar">
+            <div class="mic-select-wrap">
+              <label class="field-label" for="micSelect">Microfone conectado (USB / Headset)</label>
+              <div class="mic-row">
+                <select id="micSelect" class="select-input">
+                  <option value="">Clique em "Ativar Microfone" para listar dispositivos USB...</option>
+                </select>
+                <button id="btnDetectMic" class="btn-secondary btn-sm" type="button">Ativar Microfone</button>
+              </div>
+            </div>
+
+            <div class="mic-options-row">
+              <label class="toggle-chip" title="Desativa filtros agressivos do navegador para preservar a qualidade natural da sua voz para pós-produção">
+                <input type="checkbox" id="rawAudioToggle" checked />
+                <span>Áudio Cru Estúdio (44.1 kHz WAV)</span>
+              </label>
+              <label class="toggle-chip" title="Captura 5 segundos de silêncio do ambiente antes do Bloco 01 para remover 99% do ruído de fundo">
+                <input type="checkbox" id="roomToneToggle" checked />
+                <span>5s Silêncio Anti-Ruído</span>
+              </label>
+              <div class="vu-inline" aria-label="Nível de entrada do microfone">
+                <div class="vu-track"><div class="vu-fill" id="vuFill"></div></div>
+                <span class="vu-db" id="vuDb">-- dB</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Primary Studio Action Buttons (exact kelvynleandro.com.br pill buttons) -->
+          <div class="cta-row" id="idleControls">
+            <button id="btnStartRec" class="btn-primary" type="button">
+              <span class="rec-dot-btn"></span>
+              <span>Iniciar Gravação</span>
+            </button>
+            <button id="btnTestMic" class="btn-secondary" type="button">Testar Microfone</button>
+          </div>
+
+          <!-- Live Recording Controls (shown while recording) -->
+          <div class="cta-row live-controls" id="liveControls" hidden>
+            <button id="btnNextBlock" class="btn-primary" type="button">
+              <span>Próximo Bloco</span>
+              <kbd>Espaço</kbd>
+            </button>
+            <button id="btnRedoBlock" class="btn-secondary" type="button">
+              <span>Refazer Bloco</span>
+              <kbd>R</kbd>
+            </button>
+            <button id="btnStopRec" class="btn-danger" type="button">
+              <span>Finalizar Gravação</span>
+            </button>
+          </div>
+
+          <!-- Interactive Teleprompter Stage -->
+          <div class="prompter-card" id="prompterCard">
+            <div class="prompter-meta">
+              <div class="prompter-tags">
+                <span class="block-code" id="blockCode">BLOCO 01 / 24</span>
+                <span class="chapter-tag" id="chapterTag">Cap. 1 · Abertura 16:9</span>
+              </div>
+              <div class="prompter-nav-mini">
+                <button id="btnPrevPreview" class="icon-btn" type="button" title="Bloco anterior">‹</button>
+                <button id="btnNextPreview" class="icon-btn" type="button" title="Próximo bloco">›</button>
+              </div>
+            </div>
+
+            <div class="cue-line" id="cueLine">
+              Cena: Hipercarros na chuva em Le Mans · Tom envolvente
+            </div>
+
+            <div class="prompter-text" id="prompterText">
+              Correr 24 horas seguidas — de dia, de madrugada e debaixo de chuva — dividindo a pista com carros bem mais lentos.
+            </div>
+
+            <div class="pronounce-hint" id="pronounceHint" hidden></div>
+
+            <div class="prompter-footer">
+              <div class="progress-bar-wrap">
+                <div class="progress-bar-fill" id="scriptProgressFill"></div>
+              </div>
+              <span class="progress-label" id="scriptProgressLabel">1 de 24 blocos</span>
+            </div>
+          </div>
+
+          <!-- Post-Recording Review & Automated Google Drive Upload Drawer -->
+          <div class="review-card" id="reviewCard" hidden>
+            <div class="review-head">
+              <div>
+                <h2 class="review-title">Gravação pronta para envio</h2>
+                <p class="review-meta" id="reviewMeta">WAV 16-bit 44.1 kHz · 00:00 · 0 MB</p>
+              </div>
+              <button id="btnDiscardTake" class="btn-ghost" type="button">Gravar de novo</button>
+            </div>
+
+            <canvas id="waveCanvas" class="wave-canvas" width="680" height="72"></canvas>
+            <audio id="reviewPlayer" controls class="audio-player"></audio>
+
+            <div class="review-actions">
+              <button id="btnUploadDrive" class="btn-primary" type="button">
+                <span>Enviar Automático pro Google Drive</span>
+              </button>
+              <button id="btnDownloadWav" class="btn-secondary" type="button">Baixar WAV + Marcadores</button>
+            </div>
+
+            <div class="upload-status" id="uploadStatus" hidden></div>
+          </div>
+        </div>
+
+        <!-- RIGHT COLUMN: Signature Glowing Brake Rotor Visualizer (copied from kelvynleandro.com.br) -->
+        <div class="studio-right">
+          <div class="rotor-stage" id="rotorStage">
+            <svg class="brake-rotor-svg" viewBox="0 0 600 600" aria-hidden="true">
+              <defs>
+                <radialGradient id="rotorHeat" cx="50%" cy="50%" r="50%">
+                  <stop offset="52%" stop-color="#1E0902"/>
+                  <stop offset="60%" stop-color="#FF5E14"/>
+                  <stop offset="76%" stop-color="#FF7F24"/>
+                  <stop offset="88%" stop-color="#E63900"/>
+                  <stop offset="96%" stop-color="#9A1B00"/>
+                  <stop offset="100%" stop-color="#2A0700"/>
+                </radialGradient>
+                <radialGradient id="hubBg" cx="50%" cy="40%" r="60%">
+                  <stop offset="0%" stop-color="#19100B"/>
+                  <stop offset="75%" stop-color="#0A0A0D"/>
+                  <stop offset="100%" stop-color="#050507"/>
+                </radialGradient>
+                <linearGradient id="caliperGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#7B130B"/>
+                  <stop offset="48%" stop-color="#530B06"/>
+                  <stop offset="100%" stop-color="#2B0402"/>
+                </linearGradient>
+                <filter id="rotorBlurGlow" x="-30%" y="-30%" width="160%" height="160%">
+                  <feGaussianBlur stdDeviation="14" result="blur"/>
+                  <feMerge>
+                    <feMergeNode in="blur"/>
+                    <feMergeNode in="SourceGraphic"/>
+                  </feMerge>
+                </filter>
+              </defs>
+
+              <!-- Outer heated rotor body -->
+              <g id="rotorSpinGroup" transform-origin="300 300">
+                <circle cx="300" cy="300" r="268" fill="url(#rotorHeat)" stroke="#FF9B42" stroke-opacity="0.35" stroke-width="2" />
+                <!-- Fine machined rotor grooves -->
+                <circle cx="300" cy="300" r="250" fill="none" stroke="rgba(40,8,0,0.34)" stroke-width="1.5" />
+                <circle cx="300" cy="300" r="234" fill="none" stroke="rgba(255,205,120,0.22)" stroke-width="1.2" />
+                <circle cx="300" cy="300" r="214" fill="none" stroke="rgba(40,8,0,0.36)" stroke-width="1.6" />
+                <circle cx="300" cy="300" r="196" fill="none" stroke="rgba(255,205,120,0.18)" stroke-width="1.2" />
+                <circle cx="300" cy="300" r="178" fill="none" stroke="rgba(40,8,0,0.36)" stroke-width="1.5" />
+                <!-- Procedural ventilation slots generated by JS -->
+                <g id="rotorSlots"></g>
+              </g>
+
+              <!-- Dark center hub with live audio ring -->
+              <circle cx="300" cy="300" r="154" fill="url(#hubBg)" stroke="#FF8533" stroke-opacity="0.55" stroke-width="2.5" />
+              <circle cx="300" cy="300" r="144" fill="none" stroke="rgba(255,130,45,0.15)" stroke-width="4" />
+              <circle id="rotorProgressRing" cx="300" cy="300" r="144" fill="none" stroke="#FF7A18" stroke-width="5"
+                stroke-linecap="round" stroke-dasharray="904.78" stroke-dashoffset="904.78"
+                transform="rotate(-90 300 300)" filter="url(#rotorBlurGlow)" />
+
+              <!-- Signature Crimson Caliper on bottom-left arc (matches kelvynleandro.com.br) -->
+              <g transform="translate(58, 384) rotate(-28)">
+                <path d="M 14 24 Q 44 -4 114 14 Q 140 24 148 56 L 136 124 Q 126 150 96 156 L 26 146 Q -2 134 2 100 Z"
+                  fill="url(#caliperGrad)" stroke="#A32619" stroke-opacity="0.45" stroke-width="2.5" />
+                <circle cx="54" cy="48" r="11" fill="#18191D" stroke="#9EA4B0" stroke-width="4" />
+                <circle cx="54" cy="48" r="4" fill="#09090B" />
+                <circle cx="96" cy="116" r="11" fill="#18191D" stroke="#9EA4B0" stroke-width="4" />
+                <circle cx="96" cy="116" r="4" fill="#09090B" />
+                <!-- Subtle live status LED on caliper -->
+                <circle id="caliperLed" cx="116" cy="56" r="5" fill="#3A1510" />
+              </g>
+            </svg>
+
+            <!-- Hub Readout Overlay (same layout cadence as "Faltam 18 dias / 17 / de janeiro") -->
+            <div class="rotor-hub-readout">
+              <div class="hub-kicker" id="hubKicker">Estúdio Pronto</div>
+              <div class="hub-big" id="hubBig">00:00</div>
+              <div class="hub-sub" id="hubSub">WAV 44.1 kHz</div>
+              <div class="hub-detail" id="hubDetail">Endurance 16:9 + Short 9:16</div>
+            </div>
+          </div>
+
+          <!-- Compact Script Block Strip below Rotor -->
+          <div class="blocks-drawer">
+            <div class="blocks-drawer-head">
+              <span>Mapa do Roteiro</span>
+              <span id="recordedBlocksStat">0 / 24 gravados</span>
+            </div>
+            <div class="blocks-grid" id="blocksGrid"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: SCRIPT EDITOR / MANAGER ==================== -->
+    <section class="tab-panel" id="panel-scripts">
+      <div class="section-card">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Gerenciador de Roteiros</h2>
+            <p class="section-sub">O roteiro completo de Endurance (22 blocos 16:9 + 2 blocos do Short 9:16) já está carregado. Você pode editar ou colar qualquer roteiro novo para os próximos vídeos do RPM Livre.</p>
+          </div>
+          <div class="section-actions">
+            <button id="btnResetEndurance" class="btn-secondary btn-sm" type="button">Restaurar Endurance</button>
+            <button id="btnApplyScript" class="btn-primary btn-sm" type="button">Carregar no Teleprompter</button>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="field-group">
+            <label class="field-label" for="scriptProjectName">Nome do episódio (usado no nome do arquivo WAV)</label>
+            <input id="scriptProjectName" class="text-input" type="text" value="RPM_LIVRE_Endurance_Voz_Kelvyn" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="rawScriptArea">Blocos do roteiro (separe cada bloco por uma linha em branco)</label>
+            <textarea id="rawScriptArea" class="textarea-input" rows="16"></textarea>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: LOCAL TAKES LIBRARY (IndexedDB) ==================== -->
+    <section class="tab-panel" id="panel-takes">
+      <div class="section-card">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Gravações Salvas no Navegador</h2>
+            <p class="section-sub">Cada gravação fica salva automaticamente no banco local (IndexedDB) para você nunca perder um take. Reouça, baixe ou envie pro Google Drive a qualquer momento.</p>
+          </div>
+        </div>
+        <div id="takesList" class="takes-list">
+          <div class="empty-state">Nenhuma gravação feita ainda. Vá na aba <strong>Estúdio</strong> e clique em <strong>Iniciar Gravação</strong>.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: GOOGLE DRIVE AUTOMATION SETUP ==================== -->
+    <section class="tab-panel" id="panel-drive">
+      <div class="section-card">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Conexão Automática com o Google Drive</h2>
+            <p class="section-sub">Configure uma única vez em 60 segundos (100% grátis, sem servidor pago). Depois disso, basta clicar em <strong>Enviar pro Google Drive</strong> que o áudio WAV + os timestamps de cada bloco caem direto na sua pasta do projeto.</p>
+          </div>
+        </div>
+
+        <div class="drive-config-box">
+          <div class="field-group">
+            <label class="field-label" for="driveEndpointInput">URL do seu Web App do Google Apps Script (termina em /exec)</label>
+            <div class="mic-row">
+              <input id="driveEndpointInput" class="text-input" type="url" placeholder="https://script.google.com/macros/s/AKfycb.../exec" />
+              <button id="btnSaveDriveUrl" class="btn-primary btn-sm" type="button">Salvar &amp; Testar</button>
+            </div>
+            <p class="field-help" id="driveTestMsg">Pasta de destino configurada: <code>Aprendizado - Google Antigravity Motion Design</code> (<code>12GUI1vIl0WHWoVNlROVeTTcHz__CL8nX</code>)</p>
+          </div>
+        </div>
+
+        <div class="steps-grid">
+          <div class="step-box">
+            <div class="step-num">1</div>
+            <div>
+              <strong>Abra script.google.com</strong>
+              <p>Logado na sua conta <code>kelvyn.leandro07@gmail.com</code>, clique em <em>Novo projeto</em>.</p>
+            </div>
+          </div>
+          <div class="step-box">
+            <div class="step-num">2</div>
+            <div>
+              <strong>Cole o código abaixo</strong>
+              <p>Apague tudo que vier no arquivo <code>Código.gs</code> e cole o script pronto abaixo.</p>
+            </div>
+          </div>
+          <div class="step-box">
+            <div class="step-num">3</div>
+            <div>
+              <strong>Implantar como App da Web</strong>
+              <p>Clique em <em>Implantar → Nova implantação → App da Web</em>. Em <em>Executar como</em> deixe <strong>Eu</strong> e em <em>Quem pode acessar</em> escolha <strong>Qualquer pessoa</strong>.</p>
+            </div>
+          </div>
+          <div class="step-box">
+            <div class="step-num">4</div>
+            <div>
+              <strong>Cole a URL aqui em cima</strong>
+              <p>Copie o link <code>.../exec</code> gerado, cole no campo acima e clique em <em>Salvar &amp; Testar</em>. Pronto — 100% automático para sempre!</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="code-box">
+          <div class="code-head">
+            <span>Código.gs — Google Apps Script (pasta do projeto já preenchida)</span>
+            <button id="btnCopyGasCode" class="btn-secondary btn-sm" type="button">Copiar Código</button>
+          </div>
+          <pre id="gasCodeBlock"></pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
